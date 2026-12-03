@@ -1,0 +1,21 @@
+node_modules
+dist
+
+# Rust / Tauri 构建产物
+/src-tauri/target/
+
+# 本地环境配置
+.env
+.env.*
+!.env.example
+
+# 日志和工具缓存
+*.log
+*.tsbuildinfo
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# 编辑器配置（若不打算共享）
+.idea/
