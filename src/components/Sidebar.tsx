@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   CircleDot,
   FileText,
@@ -17,6 +18,9 @@ interface SidebarProps {
   onSelect: (cat: ViewCategory) => void;
   learnedCount: number;
   favoriteCount: number;
+  dueCount: number;
+  inProgressReviewCount: number;
+  graduatedCount: number;
 }
 
 export function Sidebar({
@@ -25,6 +29,9 @@ export function Sidebar({
   onSelect,
   learnedCount,
   favoriteCount,
+  dueCount,
+  inProgressReviewCount,
+  graduatedCount,
 }: SidebarProps) {
   const totalLessons = data?.lessons.length ?? 0;
   const unlearnedCount = Math.max(0, totalLessons - learnedCount);
@@ -43,7 +50,8 @@ export function Sidebar({
     target: ViewCategory,
     label: string,
     icon: React.ReactNode,
-    count?: number
+    count?: number,
+    highlightBadge = false
   ) => {
     const active = isSelected(target);
     return (
@@ -65,6 +73,8 @@ export function Sidebar({
             className={`ml-2 text-xs px-1.5 py-0.5 rounded-full shrink-0 ${
               active
                 ? "bg-indigo-500 text-white"
+                : highlightBadge && count > 0
+                ? "bg-amber-500 text-white font-semibold"
                 : "bg-slate-200/80 text-slate-600"
             }`}
           >
@@ -91,7 +101,7 @@ export function Sidebar({
               EnglishPod 管理器
             </h1>
             <p className="text-xs text-slate-500 truncate">
-              本地课程资料管理
+              艾宾浩斯记忆联动版
             </p>
           </div>
         </div>
@@ -102,6 +112,13 @@ export function Sidebar({
           <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             学习视图
           </div>
+          {navBtn(
+            { type: "due-today" },
+            "今日待复习",
+            <CalendarClock className="w-4 h-4" />,
+            dueCount,
+            true
+          )}
           {navBtn(
             { type: "all-lessons" },
             "全部课程",
@@ -170,7 +187,7 @@ export function Sidebar({
       </div>
 
       {data && (
-        <div className="p-3 border-t border-slate-200 bg-white/60 text-xs text-slate-500 space-y-1">
+        <div className="p-3 border-t border-slate-200 bg-white/60 text-xs text-slate-500 space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
@@ -187,6 +204,10 @@ export function Sidebar({
                 width: `${totalLessons > 0 ? (learnedCount / totalLessons) * 100 : 0}%`,
               }}
             />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+            <span>复习中 {inProgressReviewCount}</span>
+            <span>已毕业 {graduatedCount}</span>
           </div>
         </div>
       )}

@@ -1,25 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   Clock,
   FileText,
   FolderOpen,
   Play,
+  RotateCcw,
+  Sparkles,
   Star,
 } from "lucide-react";
 import { formatDuration, formatSize } from "../api";
-import type { LessonItem, MediaTrack } from "../types";
+import { diffDays, pickRecommendedTrack } from "../ebbinghaus";
+import type { LessonItem, MediaTrack, ReviewRecord } from "../types";
 
 interface LessonCardProps {
   lesson: LessonItem;
   isLearned: boolean;
   isFavorite: boolean;
   isLastPlayed: boolean;
+  reviewRecord?: ReviewRecord;
+  totalStages: number;
+  today: string;
   onPlayTrack: (lessonId: string, track: MediaTrack) => void;
   onOpenPdf: (path: string) => void;
   onReveal: (path: string) => void;
   onToggleLearned: (lessonId: string) => void;
   onToggleFavorite: (lessonId: string) => void;
+  onAdvanceReview: (lessonId: string) => void;
+  onRepeatReview: (lessonId: string) => void;
+  onEnrollReview: (lessonId: string) => void;
 }
 
 export function LessonCard({
@@ -27,20 +37,36 @@ export function LessonCard({
   isLearned,
   isFavorite,
   isLastPlayed,
+  reviewRecord,
+  totalStages,
+  today,
   onPlayTrack,
   onOpenPdf,
   onReveal,
   onToggleLearned,
   onToggleFavorite,
+  onAdvanceReview,
+  onRepeatReview,
+  onEnrollReview,
 }: LessonCardProps) {
-  const defaultTrack =
-    lesson.tracks.find((t) => t.kind === "pb") ?? lesson.tracks[0] ?? null;
+  const recommendedTrack = pickRecommendedTrack(
+    lesson.tracks,
+    reviewRecord,
+    today
+  );
   const [selectedTrackId, setSelectedTrackId] = useState<string>(
-    defaultTrack?.id ?? ""
+    recommendedTrack?.id ?? ""
   );
 
+  useEffect(() => {
+    const nextRec = pickRecommendedTrack(lesson.tracks, reviewRecord, today);
+    if (nextRec) {
+      setSelectedTrackId(nextRec.id);
+    }
+  }, [lesson.id, reviewRecord?.stage, reviewRecord?.nextReviewAt, reviewRecord?.graduated, today]);
+
   const activeTrack =
-    lesson.tracks.find((t) => t.id === selectedTrackId) ?? defaultTrack;
+    lesson.tracks.find((t) => t.id === selectedTrackId) ?? recommendedTrack;
 
   const levelBadgeColor = (level: string) => {
     const l = level.toLowerCase();
@@ -53,11 +79,65 @@ export function LessonCard({
     return "bg-slate-100 text-slate-600 border-slate-200";
   };
 
+  const renderReviewBadge = () => {
+    if (!reviewRecord) {
+      if (isLearned) {
+        return (
+          <button
+            onClick={() => onEnrollReview(lesson.id)}
+            title="将此已学课程纳入艾宾浩斯复习计划"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            加入艾宾浩斯
+          </button>
+        );
+      }
+      return null;
+    }
+
+    if (reviewRecord.graduated) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
+          艾宾浩斯已毕业 ({totalStages}/{totalStages})
+        </span>
+      );
+    }
+
+    const daysLeft = diffDays(today, reviewRecord.nextReviewAt);
+    const roundLabel = `第 ${Math.min(reviewRecord.stage + 1, totalStages)}/${totalStages} 轮`;
+
+    if (daysLeft < 0) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-rose-100 text-rose-700 border border-rose-200">
+          {roundLabel} · 已逾期 {-daysLeft} 天
+        </span>
+      );
+    }
+    if (daysLeft === 0) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+          {roundLabel} · 今日待复习
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200">
+        {roundLabel} · {daysLeft} 天后复习
+      </span>
+    );
+  };
+
+  const isDueNow =
+    Boolean(reviewRecord && !reviewRecord.graduated && reviewRecord.nextReviewAt <= today);
+
   return (
     <div
       className={`group rounded-xl border bg-white p-4 transition-all hover:shadow-md ${
         isLastPlayed
           ? "border-indigo-400 ring-2 ring-indigo-100"
+          : isDueNow
+          ? "border-amber-300 bg-amber-50/15"
           : isLearned
           ? "border-emerald-200/90 bg-emerald-50/15"
           : "border-slate-200"
@@ -76,6 +156,7 @@ export function LessonCard({
             >
               {lesson.level}
             </span>
+            {renderReviewBadge()}
             {isLastPlayed && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-600 text-white">
                 上次播放
@@ -94,6 +175,7 @@ export function LessonCard({
             <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
               {lesson.tracks.map((track) => {
                 const active = activeTrack?.id === track.id;
+                const isRec = isDueNow && recommendedTrack?.id === track.id;
                 return (
                   <button
                     key={track.id}
@@ -105,7 +187,10 @@ export function LessonCard({
                         : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                     }`}
                   >
-                    <span>{track.kindLabel}</span>
+                    <span>
+                      {track.kindLabel}
+                      {isRec ? " · 推荐" : ""}
+                    </span>
                     <span className="opacity-75 flex items-center gap-0.5">
                       <Clock className="w-3 h-3" />
                       {formatDuration(track.durationSecs)}
@@ -135,7 +220,7 @@ export function LessonCard({
             </button>
             <button
               onClick={() => onToggleLearned(lesson.id)}
-              title={isLearned ? "标记为未学" : "标记为已学"}
+              title={isLearned ? "取消已学并退出复习计划" : "标记已学并开启艾宾浩斯复习"}
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isLearned
                   ? "bg-emerald-50 border-emerald-300 text-emerald-600"
@@ -160,6 +245,26 @@ export function LessonCard({
           </div>
 
           <div className="flex items-center flex-wrap justify-end gap-1.5">
+            {reviewRecord && !reviewRecord.graduated && (
+              <>
+                <button
+                  onClick={() => onRepeatReview(lesson.id)}
+                  title="有点生疏，回退一轮并安排明天再复习"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
+                  重听
+                </button>
+                <button
+                  onClick={() => onAdvanceReview(lesson.id)}
+                  title="完成本轮复习，按艾宾浩斯曲线安排下一轮"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  记住啦
+                </button>
+              </>
+            )}
             {lesson.lessonPdf && (
               <button
                 onClick={() => onOpenPdf(lesson.lessonPdf!.path)}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  CalendarCheck2,
+  CalendarClock,
   Clock,
   FileText,
   Film,
@@ -10,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -27,6 +30,17 @@ import {
 import { LessonCard } from "./components/LessonCard";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
+import {
+  addDays,
+  advanceReviewRecord,
+  diffDays,
+  getIntervals,
+  getLocalDateStr,
+  isReviewDue,
+  repeatReviewRecord,
+  rescheduleOverdueRecords,
+  startReviewRecord,
+} from "./ebbinghaus";
 import type {
   AppSettings,
   MediaTrack,
@@ -41,17 +55,23 @@ export function App() {
     learnedIds: [],
     favoriteIds: [],
     lastPlayedId: null,
+    reviewRecords: {},
   });
   const [data, setData] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [category, setCategory] = useState<ViewCategory>({ type: "all-lessons" });
+  const [category, setCategory] = useState<ViewCategory>({
+    type: "all-lessons",
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
+
+  const today = getLocalDateStr();
+  const intervals = getIntervals(settings?.reviewPreset);
 
   const notify = (text: string, isError = false) => {
     setToast({ text, isError });
@@ -64,10 +84,25 @@ export function App() {
     (async () => {
       try {
         const [s, p] = await Promise.all([getSettings(), getProgress()]);
+        const normalizedProgress: UserProgress = {
+          learnedIds: p.learnedIds ?? [],
+          favoriteIds: p.favoriteIds ?? [],
+          lastPlayedId: p.lastPlayedId ?? null,
+          reviewRecords: p.reviewRecords ?? {},
+        };
         setSettings(s);
-        setProgress(p);
+        setProgress(normalizedProgress);
+
         const scanned = await scanLibrary(s.rootDir, false);
         setData(scanned);
+
+        const nowDate = getLocalDateStr();
+        const hasDue = Object.values(normalizedProgress.reviewRecords).some((r) =>
+          isReviewDue(r, nowDate)
+        );
+        if (hasDue) {
+          setCategory({ type: "due-today" });
+        }
       } catch (e) {
         notify(`初始化失败: ${String(e)}`, true);
       } finally {
@@ -93,9 +128,14 @@ export function App() {
   };
 
   const handleSaveSettings = async (next: AppSettings) => {
+    const rootChanged = settings?.rootDir !== next.rootDir;
     const saved = await updateSettings(next);
     setSettings(saved);
-    await handleRefresh(saved.rootDir);
+    if (rootChanged) {
+      await handleRefresh(saved.rootDir);
+    } else {
+      notify("艾宾浩斯复习设置已更新");
+    }
   };
 
   const saveProgress = async (next: UserProgress) => {
@@ -107,12 +147,78 @@ export function App() {
     }
   };
 
+  const todayNewCount = useMemo(
+    () =>
+      Object.values(progress.reviewRecords).filter(
+        (r) => r.firstLearnedAt === today
+      ).length,
+    [progress.reviewRecords, today]
+  );
+
   const toggleLearned = (id: string) => {
     const exists = progress.learnedIds.includes(id);
-    const learnedIds = exists
-      ? progress.learnedIds.filter((x) => x !== id)
+    if (exists) {
+      const learnedIds = progress.learnedIds.filter((x) => x !== id);
+      const nextRecords = { ...progress.reviewRecords };
+      delete nextRecords[id];
+      saveProgress({ ...progress, learnedIds, reviewRecords: nextRecords });
+      return;
+    }
+
+    const learnedIds = [...progress.learnedIds, id];
+    const record = startReviewRecord(settings?.reviewPreset, today);
+    const nextRecords = { ...progress.reviewRecords, [id]: record };
+    saveProgress({ ...progress, learnedIds, reviewRecords: nextRecords });
+
+    const limit = settings?.dailyNewLimit ?? 2;
+    if (todayNewCount + 1 > limit) {
+      notify(
+        `已开启 #${id} 艾宾浩斯计划（明天首次复习）。提示：今日已新学 ${
+          todayNewCount + 1
+        } 课，超过建议上限 ${limit} 课，注意控制节奏哦`
+      );
+    } else {
+      notify(`已标记 #${id} 已学，明天（${record.nextReviewAt}）进入第 1 轮复习`);
+    }
+  };
+
+  const enrollReview = (id: string) => {
+    const record = startReviewRecord(settings?.reviewPreset, today);
+    const nextRecords = { ...progress.reviewRecords, [id]: record };
+    const learnedIds = progress.learnedIds.includes(id)
+      ? progress.learnedIds
       : [...progress.learnedIds, id];
-    saveProgress({ ...progress, learnedIds });
+    saveProgress({ ...progress, learnedIds, reviewRecords: nextRecords });
+    notify(`#${id} 已加入艾宾浩斯计划，明天（${record.nextReviewAt}）开始第 1 轮复习`);
+  };
+
+  const advanceReview = (id: string) => {
+    const current = progress.reviewRecords[id];
+    if (!current) return;
+    const nextRec = advanceReviewRecord(current, settings?.reviewPreset, today);
+    const nextRecords = { ...progress.reviewRecords, [id]: nextRec };
+    saveProgress({ ...progress, reviewRecords: nextRecords });
+    if (nextRec.graduated) {
+      notify(`太棒了！#${id} 已完成全部 ${intervals.length} 轮复习，正式毕业`);
+    } else {
+      const days = diffDays(today, nextRec.nextReviewAt);
+      notify(`#${id} 本轮复习完成，安排 ${days} 天后（${nextRec.nextReviewAt}）继续巩固`);
+    }
+  };
+
+  const repeatReview = (id: string) => {
+    const current = progress.reviewRecords[id];
+    if (!current) return;
+    const nextRec = repeatReviewRecord(current, today);
+    const nextRecords = { ...progress.reviewRecords, [id]: nextRec };
+    saveProgress({ ...progress, reviewRecords: nextRecords });
+    notify(`#${id} 已安排明天（${nextRec.nextReviewAt}）重新听一遍巩固`);
+  };
+
+  const handleRescheduleOverdue = () => {
+    const nextRecords = rescheduleOverdueRecords(progress.reviewRecords, today, 5);
+    saveProgress({ ...progress, reviewRecords: nextRecords });
+    notify("已将逾期积压课程平摊顺延至未来几天（每天最多 5 课）");
   };
 
   const toggleFavorite = (id: string) => {
@@ -158,6 +264,43 @@ export function App() {
     [progress.favoriteIds]
   );
 
+  const reviewStats = useMemo(() => {
+    let dueCount = 0;
+    let overdueCount = 0;
+    let inProgressReviewCount = 0;
+    let graduatedCount = 0;
+
+    for (const rec of Object.values(progress.reviewRecords)) {
+      if (rec.graduated) {
+        graduatedCount += 1;
+      } else {
+        inProgressReviewCount += 1;
+        if (rec.nextReviewAt <= today) {
+          dueCount += 1;
+          if (rec.nextReviewAt < today) {
+            overdueCount += 1;
+          }
+        }
+      }
+    }
+    return { dueCount, overdueCount, inProgressReviewCount, graduatedCount };
+  }, [progress.reviewRecords, today]);
+
+  const weekForecast = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const dateStr = addDays(today, i);
+      const label =
+        i === 0 ? "今天" : i === 1 ? "明天" : `+${i}天`;
+      const count = Object.values(progress.reviewRecords).filter(
+        (r) =>
+          !r.graduated &&
+          (i === 0 ? r.nextReviewAt <= today : r.nextReviewAt === dateStr)
+      ).length;
+      return { dateStr, label, count };
+    });
+    return days;
+  }, [progress.reviewRecords, today]);
+
   const availableLevels = useMemo(() => {
     if (!data) return [];
     const LEVEL_ORDER: Record<string, number> = {
@@ -185,7 +328,11 @@ export function App() {
 
   const filteredLessons = useMemo(() => {
     if (!data) return [];
-    return data.lessons.filter((lesson) => {
+    const list = data.lessons.filter((lesson) => {
+      if (category.type === "due-today") {
+        const rec = progress.reviewRecords[lesson.id];
+        if (!isReviewDue(rec, today)) return false;
+      }
       if (category.type === "favorites" && !favoriteSet.has(lesson.id)) {
         return false;
       }
@@ -215,7 +362,29 @@ export function App() {
       }
       return true;
     });
-  }, [data, category, levelFilter, queryLower, learnedSet, favoriteSet]);
+
+    if (category.type === "due-today") {
+      return [...list].sort((a, b) => {
+        const ra = progress.reviewRecords[a.id];
+        const rb = progress.reviewRecords[b.id];
+        const dateCmp = (ra?.nextReviewAt ?? "").localeCompare(
+          rb?.nextReviewAt ?? ""
+        );
+        return dateCmp !== 0 ? dateCmp : a.lessonNum - b.lessonNum;
+      });
+    }
+
+    return list;
+  }, [
+    data,
+    category,
+    levelFilter,
+    queryLower,
+    learnedSet,
+    favoriteSet,
+    progress.reviewRecords,
+    today,
+  ]);
 
   const filteredStandaloneMedia = useMemo(() => {
     if (!data) return [];
@@ -241,6 +410,8 @@ export function App() {
 
   const viewTitle = useMemo(() => {
     switch (category.type) {
+      case "due-today":
+        return "今日待复习";
       case "all-lessons":
         return "全部课程";
       case "unlearned":
@@ -266,6 +437,9 @@ export function App() {
         onSelect={setCategory}
         learnedCount={progress.learnedIds.length}
         favoriteCount={progress.favoriteIds.length}
+        dueCount={reviewStats.dueCount}
+        inProgressReviewCount={reviewStats.inProgressReviewCount}
+        graduatedCount={reviewStats.graduatedCount}
       />
 
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
@@ -463,10 +637,71 @@ export function App() {
             </div>
           ) : (
             <div className="space-y-3 max-w-5xl mx-auto">
-              {filteredLessons.length === 0 ? (
-                <div className="text-center py-16 text-slate-400 text-sm">
-                  未找到符合条件的课程
+              {category.type === "due-today" && (
+                <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <CalendarClock className="w-4 h-4 text-indigo-600" />
+                        <span>
+                          今日待复习 {reviewStats.dueCount} 课
+                          {reviewStats.overdueCount > 0 && (
+                            <span className="text-rose-600 ml-1.5">
+                              （其中 {reviewStats.overdueCount} 课已逾期）
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        已按复习阶段自动推荐「纯对话 / 词汇复习」短音轨 · 今日新学{" "}
+                        {todayNewCount}/{settings?.dailyNewLimit ?? 2} 课
+                      </p>
+                    </div>
+                    {reviewStats.overdueCount > 0 && (
+                      <button
+                        onClick={handleRescheduleOverdue}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                        一键顺延逾期课程
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-2 pt-1">
+                    {weekForecast.map((day, idx) => (
+                      <div
+                        key={day.dateStr}
+                        className={`rounded-lg px-2 py-1.5 text-center border ${
+                          idx === 0
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-white/80 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        <div className="text-[11px] opacity-80">{day.label}</div>
+                        <div className="text-sm font-bold">{day.count}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              {filteredLessons.length === 0 ? (
+                category.type === "due-today" ? (
+                  <div className="text-center py-16 space-y-2">
+                    <CalendarCheck2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                    <p className="text-sm font-medium text-slate-700">
+                      今日艾宾浩斯复习已全部清空！
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      去「未学课程」标记新课已学，即可自动安排明天第 1 轮复习。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="text-center py-16 text-slate-400 text-sm">
+                    未找到符合条件的课程
+                  </div>
+                )
               ) : (
                 filteredLessons.map((lesson) => (
                   <LessonCard
@@ -475,11 +710,17 @@ export function App() {
                     isLearned={learnedSet.has(lesson.id)}
                     isFavorite={favoriteSet.has(lesson.id)}
                     isLastPlayed={progress.lastPlayedId === lesson.id}
+                    reviewRecord={progress.reviewRecords[lesson.id]}
+                    totalStages={intervals.length}
+                    today={today}
                     onPlayTrack={handlePlay}
                     onOpenPdf={handleOpenPdf}
                     onReveal={handleReveal}
                     onToggleLearned={toggleLearned}
                     onToggleFavorite={toggleFavorite}
+                    onAdvanceReview={advanceReview}
+                    onRepeatReview={repeatReview}
+                    onEnrollReview={enrollReview}
                   />
                 ))
               )}

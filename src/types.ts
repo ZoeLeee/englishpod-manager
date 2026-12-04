@@ -63,17 +63,31 @@ export interface ScanResult {
   stats: ScanStats;
 }
 
+export type ReviewPreset = "standard" | "relaxed";
+
 export interface AppSettings {
   rootDir: string;
+  reviewPreset: ReviewPreset;
+  dailyNewLimit: number;
+}
+
+export interface ReviewRecord {
+  stage: number;
+  firstLearnedAt: string;
+  lastReviewedAt: string;
+  nextReviewAt: string;
+  graduated: boolean;
 }
 
 export interface UserProgress {
   learnedIds: string[];
   favoriteIds: string[];
   lastPlayedId: string | null;
+  reviewRecords: Record<string, ReviewRecord>;
 }
 
 export type ViewCategory =
+  | { type: "due-today" }
   | { type: "all-lessons" }
   | { type: "favorites" }
   | { type: "unlearned" }

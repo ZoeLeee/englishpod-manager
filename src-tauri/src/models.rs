@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,24 +82,72 @@ pub struct ScanResult {
     pub stats: ScanStats,
 }
 
+fn default_review_preset() -> String {
+    "standard".to_string()
+}
+
+fn default_daily_new_limit() -> u32 {
+    2
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub root_dir: String,
+    #[serde(default = "default_review_preset")]
+    pub review_preset: String,
+    #[serde(default = "default_daily_new_limit")]
+    pub daily_new_limit: u32,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             root_dir: r"H:\Learn\EnglishPod".to_string(),
+            review_preset: default_review_preset(),
+            daily_new_limit: default_daily_new_limit(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRecord {
+    pub stage: usize,
+    pub first_learned_at: String,
+    pub last_reviewed_at: String,
+    pub next_review_at: String,
+    #[serde(default)]
+    pub graduated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UserProgress {
+    #[serde(default)]
     pub learned_ids: Vec<String>,
+    #[serde(default)]
     pub favorite_ids: Vec<String>,
+    #[serde(default)]
     pub last_played_id: Option<String>,
+    #[serde(default)]
+    pub review_records: HashMap<String, ReviewRecord>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deserialize_legacy_settings_and_progress() {
+        let old_settings = r#"{"rootDir":"H:\\Learn\\EnglishPod","playerPath":"C:\\foo.lnk"}"#;
+        let parsed_settings: AppSettings = serde_json::from_str(old_settings).unwrap();
+        assert_eq!(parsed_settings.review_preset, "standard");
+        assert_eq!(parsed_settings.daily_new_limit, 2);
+
+        let old_progress = r#"{"learnedIds":["0001"],"favoriteIds":[],"lastPlayedId":null}"#;
+        let parsed_progress: UserProgress = serde_json::from_str(old_progress).unwrap();
+        assert_eq!(parsed_progress.learned_ids, vec!["0001"]);
+        assert!(parsed_progress.review_records.is_empty());
+    }
 }

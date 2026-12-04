@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderSearch, X } from "lucide-react";
-import type { AppSettings } from "../types";
+import { REVIEW_PRESETS } from "../ebbinghaus";
+import type { AppSettings, ReviewPreset } from "../types";
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -11,6 +12,12 @@ interface SettingsModalProps {
 
 export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps) {
   const [rootDir, setRootDir] = useState(settings.rootDir);
+  const [reviewPreset, setReviewPreset] = useState<ReviewPreset>(
+    settings.reviewPreset === "relaxed" ? "relaxed" : "standard"
+  );
+  const [dailyNewLimit, setDailyNewLimit] = useState<number>(
+    settings.dailyNewLimit ?? 2
+  );
   const [saving, setSaving] = useState(false);
 
   const pickRootDir = async () => {
@@ -29,7 +36,11 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
     e.preventDefault();
     setSaving(true);
     try {
-      await onSave({ rootDir: rootDir.trim() });
+      await onSave({
+        rootDir: rootDir.trim(),
+        reviewPreset,
+        dailyNewLimit: Math.max(1, Math.min(20, dailyNewLimit || 2)),
+      });
       onClose();
     } finally {
       setSaving(false);
@@ -49,7 +60,7 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-5">
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-slate-700">
               资源扫描根目录
@@ -76,6 +87,54 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
             </p>
           </div>
 
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-slate-700">
+              艾宾浩斯复习节奏
+            </label>
+            <div className="grid grid-cols-1 gap-2">
+              {(Object.keys(REVIEW_PRESETS) as ReviewPreset[]).map((key) => {
+                const preset = REVIEW_PRESETS[key];
+                const active = reviewPreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setReviewPreset(key)}
+                    className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                      active
+                        ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="text-sm font-medium text-slate-900">
+                      {preset.label}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {preset.description}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-slate-700">
+              每日建议新学上限（课）
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={dailyNewLimit}
+              onChange={(e) => setDailyNewLimit(Number(e.target.value))}
+              className="w-28 px-3 py-1.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <p className="text-xs text-slate-400">
+              避免一次新学过多导致后续复习任务雪崩（仅温和提示，不强制限制）。
+            </p>
+          </div>
+
           <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
             <button
               type="button"
@@ -89,7 +148,7 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
               disabled={saving}
               className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
-              {saving ? "保存中..." : "保存并重新扫描"}
+              {saving ? "保存中..." : "保存并应用"}
             </button>
           </div>
         </form>
