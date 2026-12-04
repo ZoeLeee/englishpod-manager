@@ -24,12 +24,8 @@ export async function scanLibrary(
   return invoke("scan_library", { rootDir, forceRefresh });
 }
 
-export async function playWithWorkAudioBook(filePath: string): Promise<string> {
-  return invoke("play_with_workaudiobook", { filePath });
-}
-
-export async function testPlayerResolution(playerPath: string): Promise<string> {
-  return invoke("test_player_resolution", { playerPath });
+export async function playMedia(filePath: string): Promise<string> {
+  return invoke("play_media", { filePath });
 }
 
 export async function openPdf(filePath: string): Promise<void> {

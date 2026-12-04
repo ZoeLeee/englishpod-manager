@@ -91,7 +91,7 @@ export function Sidebar({
               EnglishPod 管理器
             </h1>
             <p className="text-xs text-slate-500 truncate">
-              WorkAudioBook 联动版
+              本地课程资料管理
             </p>
           </div>
         </div>

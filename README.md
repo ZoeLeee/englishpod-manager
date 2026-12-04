@@ -7,9 +7,9 @@ EnglishPod Manager 是一个基于 Tauri、React 和 Rust 的 Windows 桌面应�
 - 扫描课程目录并读取音频元数据，按课程整理音轨和 PDF。
 - 浏览独立音视频与 PDF 文件，并按关键词搜索、按难度筛选。
 - 标记已学课程、收藏课程，并记录最近播放的课程。
-- 使用 WorkAudioBook 播放音视频，使用系统默认应用打开 PDF。
+- 使用系统默认播放器播放音视频，使用系统默认应用打开 PDF。
 - 在文件资源管理器中定位文件。
-- 缓存扫描结果，并在应用设置中更换资源目录和播放器路径。
+- 缓存扫描结果，并在应用设置中更换资源目录。
 
 ## 环境要求
 
@@ -17,7 +17,6 @@ EnglishPod Manager 是一个基于 Tauri、React 和 Rust 的 Windows 桌面应�
 - Node.js 和 pnpm
 - Rust 工具链
 - Tauri 所需的 Windows C++ 构建工具和 WebView2 Runtime
-- WorkAudioBook（需要从应用内播放音视频时）
 
 ## 开发
 
@@ -47,7 +46,7 @@ pnpm tauri build
 
 ## 首次使用
 
-首次启动后，打开“设置”并选择 EnglishPod 资源根目录，以及 WorkAudioBook 的 `.lnk` 快捷方式或 `.exe` 文件。保存设置后应用会重新扫描资源目录。
+首次启动后，打开“设置”并选择 EnglishPod 资源根目录，保存设置后应用会重新扫描资源目录。音视频与 PDF 均会调用 Windows 系统默认关联程序打开。
 
 应用在目录中查找音频、视频和 PDF。支持的音频格式包括 MP3、M4A、WAV、FLAC、OGG、AAC 和 WMA；支持的视频格式包括 MP4、MKV、AVI、MOV、WebM、WMV、FLV 和 M4V。
 

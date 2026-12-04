@@ -18,7 +18,7 @@ import {
   getProgress,
   getSettings,
   openPdf,
-  playWithWorkAudioBook,
+  playMedia,
   revealInExplorer,
   scanLibrary,
   updateProgress,
@@ -125,7 +125,7 @@ export function App() {
 
   const handlePlay = async (itemId: string, track: MediaTrack) => {
     try {
-      const msg = await playWithWorkAudioBook(track.path);
+      const msg = await playMedia(track.path);
       saveProgress({ ...progress, lastPlayedId: itemId });
       notify(`${msg}：${track.fileName}`);
     } catch (e) {
@@ -398,10 +398,11 @@ export function App() {
                       </button>
                       <button
                         onClick={() => handlePlay(item.id, item.track)}
+                        title={`使用系统默认播放器播放 ${item.track.fileName}`}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        WorkAudioBook 播放
+                        播放
                       </button>
                     </div>
                   </div>

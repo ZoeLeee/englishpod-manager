@@ -65,7 +65,6 @@ export interface ScanResult {
 
 export interface AppSettings {
   rootDir: string;
-  playerPath: string;
 }
 
 export interface UserProgress {

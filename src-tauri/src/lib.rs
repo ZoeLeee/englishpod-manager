@@ -54,18 +54,8 @@ async fn scan_library(
 }
 
 #[tauri::command]
-fn play_with_workaudiobook(app: AppHandle, file_path: String) -> Result<String, String> {
-    let settings = store::load_settings(&app);
-    launcher::play_media_with_player(&file_path, &settings.player_path)
-}
-
-#[tauri::command]
-fn test_player_resolution(player_path: String) -> Result<String, String> {
-    let resolved = launcher::resolve_player_path(&player_path)?;
-    match resolved.exe_path {
-        Some(exe) => Ok(format!("已解析到播放器程序: {}", exe.display())),
-        None => Ok("未解析到 .exe，将尝试通过快捷方式直接启动".to_string()),
-    }
+fn play_media(file_path: String) -> Result<String, String> {
+    launcher::play_media_default(&file_path)
 }
 
 #[tauri::command]
@@ -88,8 +78,7 @@ pub fn run() {
             get_progress,
             update_progress,
             scan_library,
-            play_with_workaudiobook,
-            test_player_resolution,
+            play_media,
             open_pdf,
             reveal_in_explorer,
         ])

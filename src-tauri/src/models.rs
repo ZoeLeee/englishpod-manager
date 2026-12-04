@@ -85,14 +85,12 @@ pub struct ScanResult {
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub root_dir: String,
-    pub player_path: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             root_dir: r"H:\Learn\EnglishPod".to_string(),
-            player_path: r"C:\Users\lizhou\Desktop\WorkAudioBook.lnk".to_string(),
         }
     }
 }

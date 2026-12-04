@@ -183,11 +183,11 @@ export function LessonCard({
             {activeTrack && (
               <button
                 onClick={() => onPlayTrack(lesson.id, activeTrack)}
-                title={`使用 WorkAudioBook 播放 ${activeTrack.fileName}`}
+                title={`使用系统默认播放器播放 ${activeTrack.fileName}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 shadow-sm transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                WorkAudioBook 播放
+                播放
               </button>
             )}
           </div>
