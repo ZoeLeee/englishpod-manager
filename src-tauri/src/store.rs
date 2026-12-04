@@ -56,12 +56,16 @@ pub fn save_progress(app: &AppHandle, progress: &UserProgress) -> Result<(), Str
     fs::write(path, json).map_err(|e| format!("保存学习记录失败: {}", e))
 }
 
+pub const CURRENT_CACHE_VERSION: u32 = 6;
+
 pub fn load_scan_cache(app: &AppHandle, expected_root: &str) -> Option<ScanResult> {
     let dir = data_dir(app).ok()?;
     let path = dir.join("scan_cache.json");
     let content = fs::read_to_string(path).ok()?;
     let cached = serde_json::from_str::<ScanResult>(&content).ok()?;
-    if cached.root_dir.eq_ignore_ascii_case(expected_root) {
+    if cached.cache_version == CURRENT_CACHE_VERSION
+        && cached.root_dir.eq_ignore_ascii_case(expected_root)
+    {
         Some(cached)
     } else {
         None

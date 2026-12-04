@@ -48,6 +48,7 @@ export function LessonCard({
     if (l.includes("upper")) return "bg-amber-50 text-amber-700 border-amber-200";
     if (l.includes("intermediate")) return "bg-sky-50 text-sky-700 border-sky-200";
     if (l.includes("advanced")) return "bg-rose-50 text-rose-700 border-rose-200";
+    if (l.includes("proficient")) return "bg-purple-50 text-purple-700 border-purple-200";
     if (l.includes("office")) return "bg-violet-50 text-violet-700 border-violet-200";
     return "bg-slate-100 text-slate-600 border-slate-200";
   };

@@ -160,9 +160,25 @@ export function App() {
 
   const availableLevels = useMemo(() => {
     if (!data) return [];
+    const LEVEL_ORDER: Record<string, number> = {
+      Elementary: 0,
+      Intermediate: 1,
+      "Upper Intermediate": 2,
+      Advanced: 3,
+      Proficient: 4,
+    };
     const set = new Set<string>();
     data.lessons.forEach((l) => set.add(l.level));
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => {
+      if (a === "未分类") return 1;
+      if (b === "未分类") return -1;
+      const ra = LEVEL_ORDER[a];
+      const rb = LEVEL_ORDER[b];
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return a.localeCompare(b);
+    });
   }, [data]);
 
   const queryLower = searchQuery.trim().toLowerCase();

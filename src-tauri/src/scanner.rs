@@ -121,14 +121,58 @@ fn track_sort_order(kind: &str) -> u8 {
     }
 }
 
-fn extract_level_from_title(title: &str) -> String {
+fn normalize_known_level(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "elementary" => Some("Elementary"),
+        "intermediate" => Some("Intermediate"),
+        "upper intermediate" | "upper-intermediate" => Some("Upper Intermediate"),
+        "advanced" | "advance" => Some("Advanced"),
+        "proficient" => Some("Proficient"),
+        _ => None,
+    }
+}
+
+fn extract_level_from_filename_code(code: char) -> Option<&'static str> {
+    match code.to_ascii_uppercase() {
+        'B' => Some("Elementary"),
+        'C' => Some("Intermediate"),
+        'D' => Some("Upper Intermediate"),
+        'E' => Some("Advanced"),
+        'F' => Some("Proficient"),
+        _ => None,
+    }
+}
+
+fn extract_level_from_title(title: &str) -> Option<&'static str> {
+    // Pattern 1: "Calling In Sick | Elementary" -> part after '|'
+    if let Some((_, suffix)) = title.rsplit_once('|') {
+        if let Some(level) = normalize_known_level(suffix) {
+            return Some(level);
+        }
+    }
+    // Pattern 2: "Elementary - Difficult Customer" -> part before ' - '
+    if let Some((prefix, _)) = title.split_once(" - ") {
+        if let Some(level) = normalize_known_level(prefix) {
+            return Some(level);
+        }
+    }
+    None
+}
+
+fn extract_fallback_category_from_title(title: &str) -> Option<String> {
+    if let Some((_, suffix)) = title.rsplit_once('|') {
+        let trimmed = suffix.trim();
+        if !trimmed.is_empty() && trimmed.len() <= 30 {
+            return Some(trimmed.to_string());
+        }
+    }
     if let Some((prefix, _)) = title.split_once(" - ") {
         let trimmed = prefix.trim();
         if !trimmed.is_empty() && trimmed.len() <= 30 {
-            return trimmed.to_string();
+            return Some(trimmed.to_string());
         }
     }
-    "未分类".to_string()
+    None
 }
 
 #[derive(Default)]
@@ -136,6 +180,7 @@ struct LessonAcc {
     lesson_num: u32,
     section: String,
     folder_path: String,
+    level_code: Option<char>,
     tracks: Vec<MediaTrack>,
     lesson_pdf: Option<PdfDoc>,
     transcript_pdf: Option<PdfDoc>,
@@ -150,8 +195,8 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
     }
 
     // Regexes for EnglishPod file naming conventions
-    let re_ep_media = Regex::new(r"(?i)^englishpod_[a-z]?(\d{3,4})(pb|dg|rv)$").unwrap();
-    let re_ep_pdf = Regex::new(r"(?i)^englishpod_[a-z]?(\d{3,4})$").unwrap();
+    let re_ep_media = Regex::new(r"(?i)^englishpod_([a-z])?(\d{3,4})(pb|dg|rv)$").unwrap();
+    let re_ep_pdf = Regex::new(r"(?i)^englishpod_([a-z])?(\d{3,4})$").unwrap();
     let re_host_pdf = Regex::new(r"^(\d{3,4})\s*-\s*(.+)$").unwrap();
 
     let mut lesson_map: BTreeMap<String, LessonAcc> = BTreeMap::new();
@@ -209,9 +254,10 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
 
             if is_audio {
                 if let Some(caps) = re_ep_media.captures(&stem) {
-                    let raw_num: u32 = caps[1].parse().unwrap_or(0);
+                    let level_code = caps.get(1).and_then(|m| m.as_str().chars().next());
+                    let raw_num: u32 = caps[2].parse().unwrap_or(0);
                     let id = format!("{:04}", raw_num);
-                    let kind = caps[2].to_lowercase();
+                    let kind = caps[3].to_lowercase();
                     let folder_path = path
                         .parent()
                         .map(|p| p.to_string_lossy().to_string())
@@ -223,6 +269,9 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                         folder_path: folder_path.clone(),
                         ..Default::default()
                     });
+                    if acc.level_code.is_none() {
+                        acc.level_code = level_code;
+                    }
                     if acc.folder_path.is_empty() {
                         acc.folder_path = folder_path;
                     }
@@ -266,7 +315,8 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
             total_pdf_files += 1;
 
             if let Some(caps) = re_ep_pdf.captures(&stem) {
-                let raw_num: u32 = caps[1].parse().unwrap_or(0);
+                let level_code = caps.get(1).and_then(|m| m.as_str().chars().next());
+                let raw_num: u32 = caps[2].parse().unwrap_or(0);
                 let id = format!("{:04}", raw_num);
                 let folder_path = path
                     .parent()
@@ -279,6 +329,9 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                     folder_path: folder_path.clone(),
                     ..Default::default()
                 });
+                if acc.level_code.is_none() {
+                    acc.level_code = level_code;
+                }
                 acc.lesson_pdf = Some(PdfDoc {
                     path: path_str,
                     file_name,
@@ -351,11 +404,24 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                 .and_then(|t| t.title.clone())
                 .or_else(|| acc.tracks.iter().find_map(|t| t.title.clone()));
 
-            let title = id3_title
+            let raw_title = id3_title
                 .or_else(|| acc.transcript_title.clone())
                 .unwrap_or_else(|| format!("Lesson {}", id));
 
-            let level = extract_level_from_title(&title);
+            let level = extract_level_from_title(&raw_title)
+                .map(str::to_string)
+                .or_else(|| {
+                    acc.level_code
+                        .and_then(extract_level_from_filename_code)
+                        .map(str::to_string)
+                })
+                .or_else(|| extract_fallback_category_from_title(&raw_title))
+                .unwrap_or_else(|| "未分类".to_string());
+            let title = raw_title
+                .trim_end()
+                .strip_suffix('|')
+                .map(|s| s.trim().to_string())
+                .unwrap_or(raw_title);
 
             LessonItem {
                 id,
@@ -382,6 +448,7 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
     let scan_duration_ms = start.elapsed().as_millis();
 
     Ok(ScanResult {
+        cache_version: crate::store::CURRENT_CACHE_VERSION,
         root_dir: root_dir.to_string(),
         sections,
         lessons,
@@ -432,5 +499,62 @@ mod tests {
         assert_eq!(first.title, "Elementary - Difficult Customer");
         assert!(first.lesson_pdf.is_some());
         assert!(first.transcript_pdf.is_some());
+
+        let second = res.lessons.iter().find(|l| l.id == "0002").expect("should have lesson 0002");
+        assert_eq!(second.title, "Calling In Sick | Elementary");
+        assert_eq!(second.level, "Elementary");
+
+        let eleven = res.lessons.iter().find(|l| l.id == "0011").expect("should have lesson 0011");
+        assert_eq!(eleven.level, "Intermediate");
+
+        let mut level_counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for l in &res.lessons {
+            *level_counts.entry(l.level.clone()).or_insert(0) += 1;
+        }
+        println!("Levels: {:?}", level_counts);
+        assert_eq!(level_counts.get("未分类").copied().unwrap_or(0), 0);
+        let seventy = res.lessons.iter().find(|l| l.id == "0070").expect("should have lesson 0070");
+        assert_eq!(seventy.level, "Proficient");
+        let lesson_331 = res.lessons.iter().find(|l| l.id == "0331").expect("should have lesson 0331");
+        assert_eq!(lesson_331.level, "Intermediate");
+        let lesson_332 = res.lessons.iter().find(|l| l.id == "0332").expect("should have lesson 0332");
+        assert_eq!(lesson_332.level, "Daily Life");
+    }
+
+    #[test]
+    fn parse_pipe_and_dash_levels() {
+        assert_eq!(
+            extract_level_from_title("Calling In Sick | Elementary"),
+            Some("Elementary")
+        );
+        assert_eq!(
+            extract_level_from_title("Emergency Room | Upper-Intermediate"),
+            Some("Upper Intermediate")
+        );
+        assert_eq!(
+            extract_level_from_title("Elementary - Difficult Customer"),
+            Some("Elementary")
+        );
+        assert_eq!(
+            extract_level_from_title("The Office - Small Talk 9 - Talking About The Weather"),
+            None
+        );
+        assert_eq!(
+            extract_level_from_title("Daily Life - Cleaning The House"),
+            None
+        );
+        assert_eq!(
+            extract_level_from_title("Opening a Bank Account | Dialog"),
+            None
+        );
+        assert_eq!(extract_level_from_title("New Guy in Town |"), None);
+        assert_eq!(extract_level_from_filename_code('B'), Some("Elementary"));
+        assert_eq!(extract_level_from_filename_code('C'), Some("Intermediate"));
+        assert_eq!(
+            extract_level_from_filename_code('D'),
+            Some("Upper Intermediate")
+        );
+        assert_eq!(extract_level_from_filename_code('E'), Some("Advanced"));
+        assert_eq!(extract_level_from_filename_code('F'), Some("Proficient"));
     }
 }

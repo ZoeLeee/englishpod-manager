@@ -71,6 +71,8 @@ pub struct ScanStats {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanResult {
+    #[serde(default)]
+    pub cache_version: u32,
     pub root_dir: String,
     pub sections: Vec<String>,
     pub lessons: Vec<LessonItem>,
