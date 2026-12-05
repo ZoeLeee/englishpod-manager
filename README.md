@@ -46,11 +46,10 @@ pnpm tauri build
 
 ## 发布
 
-推送以 `v` 开头的 Git tag（例如 `v0.1.0`）会自动构建 macOS `.dmg` 和 Windows `.msi` / `.exe` 安装包，并创建 GitHub Release 上传这些安装包。
+在干净的工作区运行本地发布脚本，它会同步更新 `package.json`、Tauri 配置和 Rust crate 版本，提交版本变更，并推送当前分支和版本 tag。推送以 `v` 开头的语义化版本 tag 后，GitHub Actions 会自动构建 macOS `.dmg` 和 Windows `.msi` / `.exe` 安装包，并创建 GitHub Release。
 
-```bash
-git tag v0.1.0
-git push origin v0.1.0
+```powershell
+bash scripts/release.sh 0.2.0
 ```
 
 ## 首次使用
