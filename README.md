@@ -44,6 +44,15 @@ pnpm build
 pnpm tauri build
 ```
 
+## 发布
+
+推送以 `v` 开头的 Git tag（例如 `v0.1.0`）会自动构建 macOS `.dmg` 和 Windows `.msi` / `.exe` 安装包，并创建 GitHub Release 上传这些安装包。
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ## 首次使用
 
 首次启动后，打开“设置”并选择 EnglishPod 资源根目录，保存设置后应用会重新扫描资源目录。音视频与 PDF 均会调用系统默认关联程序打开。
