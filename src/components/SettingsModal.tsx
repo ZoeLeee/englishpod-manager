@@ -71,7 +71,7 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
                 value={rootDir}
                 onChange={(e) => setRootDir(e.target.value)}
                 className="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="H:\Learn\EnglishPod"
+                placeholder="选择或输入 EnglishPod 资料目录路径"
               />
               <button
                 type="button"
@@ -83,7 +83,7 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
               </button>
             </div>
             <p className="text-xs text-slate-400">
-              音视频与 PDF 均使用 Windows 系统默认应用打开。
+              音视频与 PDF 均使用系统默认应用打开。
             </p>
           </div>
 

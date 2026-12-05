@@ -111,6 +111,11 @@ export function App() {
         setSettings(s);
         setProgress(normalizedProgress);
 
+        if (!s.rootDir.trim()) {
+          setShowSettings(true);
+          return;
+        }
+
         const scanned = await scanLibrary(s.rootDir, false);
         setData(scanned);
 
@@ -566,6 +571,19 @@ export function App() {
             <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
               <p className="text-sm">正在扫描媒体目录并解析标题...</p>
+            </div>
+          ) : !data ? (
+            <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-3">
+              <FolderOpen className="w-10 h-10 text-indigo-500" />
+              <p className="text-sm font-medium text-slate-700">
+                请先选择本地 EnglishPod 学习资料目录
+              </p>
+              <button
+                onClick={() => setShowSettings(true)}
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                打开设置选择目录
+              </button>
             </div>
           ) : category.type === "standalone-media" ? (
             <div className="space-y-3 max-w-5xl mx-auto">

@@ -102,8 +102,13 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
+        #[cfg(target_os = "windows")]
+        let root_dir = r"H:\Learn\EnglishPod".to_string();
+        #[cfg(not(target_os = "windows"))]
+        let root_dir = String::new();
+
         Self {
-            root_dir: r"H:\Learn\EnglishPod".to_string(),
+            root_dir,
             review_preset: default_review_preset(),
             daily_new_limit: default_daily_new_limit(),
         }
