@@ -19,3 +19,5 @@ Thumbs.db
 
 # 编辑器配置（若不打算共享）
 .idea/
+
+tmp
