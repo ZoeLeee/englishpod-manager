@@ -93,5 +93,4 @@ export type ViewCategory =
   | { type: "unlearned" }
   | { type: "learned" }
   | { type: "section"; section: string }
-  | { type: "standalone-media" }
-  | { type: "standalone-pdfs" };
+  | { type: "standalone-media" };

@@ -3,7 +3,6 @@ import {
   CalendarCheck2,
   CalendarClock,
   Clock,
-  FileText,
   Film,
   FolderOpen,
   Headphones,
@@ -440,17 +439,6 @@ export function App() {
     );
   }, [data, queryLower]);
 
-  const filteredStandalonePdfs = useMemo(() => {
-    if (!data) return [];
-    if (!queryLower) return data.standalonePdfs;
-    return data.standalonePdfs.filter(
-      (item) =>
-        item.title.toLowerCase().includes(queryLower) ||
-        item.section.toLowerCase().includes(queryLower) ||
-        item.pdf.fileName.toLowerCase().includes(queryLower)
-    );
-  }, [data, queryLower]);
-
   const viewTitle = useMemo(() => {
     switch (category.type) {
       case "due-today":
@@ -465,8 +453,6 @@ export function App() {
         return "我的收藏";
       case "standalone-media":
         return "合集音视频";
-      case "standalone-pdfs":
-        return "其他 PDF 文档";
       case "section":
         return category.section;
     }
@@ -528,8 +514,7 @@ export function App() {
               )}
             </div>
 
-            {category.type !== "standalone-media" &&
-              category.type !== "standalone-pdfs" && (
+            {category.type !== "standalone-media" && (
                 <select
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
@@ -640,58 +625,6 @@ export function App() {
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         播放
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          ) : category.type === "standalone-pdfs" ? (
-            <div className="space-y-3 max-w-5xl mx-auto">
-              {filteredStandalonePdfs.length === 0 ? (
-                <div className="text-center py-16 text-slate-400 text-sm">
-                  暂无匹配的 PDF 文档
-                </div>
-              ) : (
-                filteredStandalonePdfs.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-4 hover:shadow-sm"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">
-                          <FileText className="w-3.5 h-3.5" />
-                          PDF
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {item.section}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {formatSize(item.pdf.sizeBytes)}
-                        </span>
-                      </div>
-                      <h3 className="text-sm font-semibold text-slate-900 truncate select-text">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-slate-400 truncate">
-                        {item.pdf.fileName}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => handleReveal(item.pdf.path)}
-                        title="在文件夹中定位"
-                        className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <FolderOpen className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleOpenPdf(item.pdf.path)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-rose-500" />
-                        打开 PDF
                       </button>
                     </div>
                   </div>

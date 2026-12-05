@@ -3,7 +3,6 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleDot,
-  FileText,
   Film,
   Folder,
   Headphones,
@@ -36,7 +35,6 @@ export function Sidebar({
   const totalLessons = data?.lessons.length ?? 0;
   const unlearnedCount = Math.max(0, totalLessons - learnedCount);
   const standaloneMediaCount = data?.standaloneMedia.length ?? 0;
-  const standalonePdfCount = data?.standalonePdfs.length ?? 0;
 
   const isSelected = (target: ViewCategory) => {
     if (target.type !== category.type) return false;
@@ -145,25 +143,17 @@ export function Sidebar({
           )}
         </div>
 
-        {(standaloneMediaCount > 0 || standalonePdfCount > 0) && (
+        {standaloneMediaCount > 0 && (
           <div className="space-y-1">
             <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               合集与独立资源
             </div>
-            {standaloneMediaCount > 0 &&
-              navBtn(
-                { type: "standalone-media" },
-                "合集音视频",
-                <Film className="w-4 h-4" />,
-                standaloneMediaCount
-              )}
-            {standalonePdfCount > 0 &&
-              navBtn(
-                { type: "standalone-pdfs" },
-                "其他 PDF 文档",
-                <FileText className="w-4 h-4" />,
-                standalonePdfCount
-              )}
+            {navBtn(
+              { type: "standalone-media" },
+              "合集音视频",
+              <Film className="w-4 h-4" />,
+              standaloneMediaCount
+            )}
           </div>
         )}
 
