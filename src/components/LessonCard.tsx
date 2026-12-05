@@ -245,7 +245,7 @@ export function LessonCard({
           </div>
 
           <div className="flex items-center flex-wrap justify-end gap-1.5">
-            {reviewRecord && !reviewRecord.graduated && (
+            {isDueNow && (
               <>
                 <button
                   onClick={() => onRepeatReview(lesson.id)}

@@ -6,13 +6,13 @@ export const REVIEW_PRESETS: Record<
 > = {
   standard: {
     label: "标准记忆曲线（6 轮）",
-    description: "第 1、2、4、7、15、30 天复习，适合扎实巩固",
-    intervals: [1, 2, 4, 7, 15, 30],
+    description: "学习后第 1、2、4、7、15、30 天复习（间隔 1/1/2/3/8/15 天）",
+    intervals: [1, 1, 2, 3, 8, 15],
   },
   relaxed: {
     label: "轻松浸泡模式（5 轮）",
-    description: "第 1、3、7、14、30 天复习，节奏更轻松",
-    intervals: [1, 3, 7, 14, 30],
+    description: "学习后第 1、3、7、14、30 天复习（间隔 1/2/4/7/16 天）",
+    intervals: [1, 2, 4, 7, 16],
   },
 };
 

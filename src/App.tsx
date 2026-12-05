@@ -37,6 +37,7 @@ import {
   getIntervals,
   getLocalDateStr,
   isReviewDue,
+  parseDateStr,
   repeatReviewRecord,
   rescheduleOverdueRecords,
   startReviewRecord,
@@ -70,8 +71,21 @@ export function App() {
     null
   );
 
-  const today = getLocalDateStr();
+  const [today, setToday] = useState(() => getLocalDateStr());
   const intervals = getIntervals(settings?.reviewPreset);
+
+  useEffect(() => {
+    const syncDate = () => {
+      const current = getLocalDateStr();
+      setToday((prev) => (prev === current ? prev : current));
+    };
+    window.addEventListener("focus", syncDate);
+    document.addEventListener("visibilitychange", syncDate);
+    return () => {
+      window.removeEventListener("focus", syncDate);
+      document.removeEventListener("visibilitychange", syncDate);
+    };
+  }, []);
 
   const notify = (text: string, isError = false) => {
     setToast({ text, isError });
@@ -287,16 +301,21 @@ export function App() {
   }, [progress.reviewRecords, today]);
 
   const weekForecast = useMemo(() => {
+    const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const days = Array.from({ length: 7 }, (_, i) => {
       const dateStr = addDays(today, i);
+      const dt = parseDateStr(dateStr);
+      const shortDate = `${dt.getMonth() + 1}/${dt.getDate()}`;
+      const weekday = weekdays[dt.getDay()];
       const label =
-        i === 0 ? "今天" : i === 1 ? "明天" : `+${i}天`;
+        i === 0 ? "今天" : i === 1 ? "明天" : i === 2 ? "后天" : weekday;
+      const subLabel = `${shortDate} ${i <= 2 ? weekday : ""}`.trim();
       const count = Object.values(progress.reviewRecords).filter(
         (r) =>
           !r.graduated &&
           (i === 0 ? r.nextReviewAt <= today : r.nextReviewAt === dateStr)
       ).length;
-      return { dateStr, label, count };
+      return { dateStr, label, subLabel, count };
     });
     return days;
   }, [progress.reviewRecords, today]);
@@ -668,20 +687,35 @@ export function App() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-7 gap-2 pt-1">
-                    {weekForecast.map((day, idx) => (
-                      <div
-                        key={day.dateStr}
-                        className={`rounded-lg px-2 py-1.5 text-center border ${
-                          idx === 0
-                            ? "bg-indigo-600 text-white border-indigo-600"
-                            : "bg-white/80 text-slate-700 border-slate-200"
-                        }`}
-                      >
-                        <div className="text-[11px] opacity-80">{day.label}</div>
-                        <div className="text-sm font-bold">{day.count}</div>
-                      </div>
-                    ))}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[11px] font-medium text-slate-500">
+                      未来 7 天复习日程（每天到期课程数）
+                    </div>
+                    <div className="grid grid-cols-7 gap-2">
+                      {weekForecast.map((day, idx) => (
+                        <div
+                          key={day.dateStr}
+                          title={`${day.dateStr}：待复习 ${day.count} 课`}
+                          className={`rounded-lg px-2 py-1.5 text-center border ${
+                            idx === 0
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white/80 text-slate-700 border-slate-200"
+                          }`}
+                        >
+                          <div className="text-[11px] font-medium truncate">
+                            {day.label}
+                          </div>
+                          {day.subLabel && (
+                            <div className="text-[10px] opacity-70">
+                              {day.subLabel}
+                            </div>
+                          )}
+                          <div className="text-sm font-bold mt-0.5">
+                            {day.count}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
