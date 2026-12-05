@@ -72,12 +72,16 @@ export function App() {
   );
 
   const [today, setToday] = useState(() => getLocalDateStr());
+  const [selectedForecastDate, setSelectedForecastDate] = useState<string>(() =>
+    getLocalDateStr()
+  );
   const intervals = getIntervals(settings?.reviewPreset);
 
   useEffect(() => {
     const syncDate = () => {
       const current = getLocalDateStr();
       setToday((prev) => (prev === current ? prev : current));
+      setSelectedForecastDate((prev) => (prev < current ? current : prev));
     };
     window.addEventListener("focus", syncDate);
     document.addEventListener("visibilitychange", syncDate);
@@ -343,6 +347,14 @@ export function App() {
     });
   }, [data]);
 
+  const activeForecastDay = useMemo(
+    () =>
+      weekForecast.find((d) => d.dateStr === selectedForecastDate) ??
+      weekForecast[0],
+    [weekForecast, selectedForecastDate]
+  );
+  const isViewingTodayForecast = selectedForecastDate === today;
+
   const queryLower = searchQuery.trim().toLowerCase();
 
   const filteredLessons = useMemo(() => {
@@ -350,7 +362,13 @@ export function App() {
     const list = data.lessons.filter((lesson) => {
       if (category.type === "due-today") {
         const rec = progress.reviewRecords[lesson.id];
-        if (!isReviewDue(rec, today)) return false;
+        if (selectedForecastDate === today) {
+          if (!isReviewDue(rec, today)) return false;
+        } else {
+          if (!rec || rec.graduated || rec.nextReviewAt !== selectedForecastDate) {
+            return false;
+          }
+        }
       }
       if (category.type === "favorites" && !favoriteSet.has(lesson.id)) {
         return false;
@@ -403,6 +421,7 @@ export function App() {
     favoriteSet,
     progress.reviewRecords,
     today,
+    selectedForecastDate,
   ]);
 
   const filteredStandaloneMedia = useMemo(() => {
@@ -448,12 +467,19 @@ export function App() {
     }
   }, [category]);
 
+  const handleSelectCategory = (nextCat: ViewCategory) => {
+    setCategory(nextCat);
+    if (nextCat.type === "due-today") {
+      setSelectedForecastDate(today);
+    }
+  };
+
   return (
     <div className="h-screen w-screen flex overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
         data={data}
         category={category}
-        onSelect={setCategory}
+        onSelect={handleSelectCategory}
         learnedCount={progress.learnedIds.length}
         favoriteCount={progress.favoriteIds.length}
         dueCount={reviewStats.dueCount}
@@ -662,59 +688,79 @@ export function App() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                         <CalendarClock className="w-4 h-4 text-indigo-600" />
-                        <span>
-                          今日待复习 {reviewStats.dueCount} 课
-                          {reviewStats.overdueCount > 0 && (
-                            <span className="text-rose-600 ml-1.5">
-                              （其中 {reviewStats.overdueCount} 课已逾期）
-                            </span>
-                          )}
-                        </span>
+                        {isViewingTodayForecast ? (
+                          <span>
+                            今日待复习 {reviewStats.dueCount} 课
+                            {reviewStats.overdueCount > 0 && (
+                              <span className="text-rose-600 ml-1.5">
+                                （其中 {reviewStats.overdueCount} 课已逾期）
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span>
+                            {activeForecastDay?.label}（{activeForecastDay?.subLabel}）计划复习{" "}
+                            {activeForecastDay?.count ?? 0} 课
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500">
                         已按复习阶段自动推荐「纯对话 / 词汇复习」短音轨 · 今日新学{" "}
                         {todayNewCount}/{settings?.dailyNewLimit ?? 2} 课
                       </p>
                     </div>
-                    {reviewStats.overdueCount > 0 && (
-                      <button
-                        onClick={handleRescheduleOverdue}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        一键顺延逾期课程
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {!isViewingTodayForecast && (
+                        <button
+                          onClick={() => setSelectedForecastDate(today)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          回到今天
+                        </button>
+                      )}
+                      {isViewingTodayForecast && reviewStats.overdueCount > 0 && (
+                        <button
+                          onClick={handleRescheduleOverdue}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          一键顺延逾期课程
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-1.5 pt-1">
                     <div className="text-[11px] font-medium text-slate-500">
-                      未来 7 天复习日程（每天到期课程数）
+                      未来 7 天复习日程（点击日期可查看当天课程）
                     </div>
                     <div className="grid grid-cols-7 gap-2">
-                      {weekForecast.map((day, idx) => (
-                        <div
-                          key={day.dateStr}
-                          title={`${day.dateStr}：待复习 ${day.count} 课`}
-                          className={`rounded-lg px-2 py-1.5 text-center border ${
-                            idx === 0
-                              ? "bg-indigo-600 text-white border-indigo-600"
-                              : "bg-white/80 text-slate-700 border-slate-200"
-                          }`}
-                        >
-                          <div className="text-[11px] font-medium truncate">
-                            {day.label}
-                          </div>
-                          {day.subLabel && (
-                            <div className="text-[10px] opacity-70">
+                      {weekForecast.map((day) => {
+                        const selected = day.dateStr === selectedForecastDate;
+                        return (
+                          <button
+                            key={day.dateStr}
+                            type="button"
+                            onClick={() => setSelectedForecastDate(day.dateStr)}
+                            title={`${day.dateStr}：待复习 ${day.count} 课`}
+                            className={`rounded-lg px-2 py-1.5 text-center border transition-colors cursor-pointer ${
+                              selected
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                : "bg-white/80 text-slate-700 border-slate-200 hover:bg-indigo-50/70 hover:border-indigo-300"
+                            }`}
+                          >
+                            <div className="text-[11px] font-medium truncate">
+                              {day.label}
+                            </div>
+                            <div className="text-[10px] opacity-75">
                               {day.subLabel}
                             </div>
-                          )}
-                          <div className="text-sm font-bold mt-0.5">
-                            {day.count}
-                          </div>
-                        </div>
-                      ))}
+                            <div className="text-sm font-bold mt-0.5">
+                              {day.count}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -725,10 +771,14 @@ export function App() {
                   <div className="text-center py-16 space-y-2">
                     <CalendarCheck2 className="w-10 h-10 text-emerald-500 mx-auto" />
                     <p className="text-sm font-medium text-slate-700">
-                      今日艾宾浩斯复习已全部清空！
+                      {isViewingTodayForecast
+                        ? "今日艾宾浩斯复习已全部清空！"
+                        : `${activeForecastDay?.label}（${activeForecastDay?.subLabel}）暂无复习安排`}
                     </p>
                     <p className="text-xs text-slate-400">
-                      去「未学课程」标记新课已学，即可自动安排明天第 1 轮复习。
+                      {isViewingTodayForecast
+                        ? "去「未学课程」标记新课已学，即可自动安排明天第 1 轮复习。"
+                        : "点击上方「今天」或「回到今天」查看当前待复习课程。"}
                     </p>
                   </div>
                 ) : (
