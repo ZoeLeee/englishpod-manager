@@ -71,7 +71,7 @@ export function SettingsModal({ settings, onClose, onSave }: SettingsModalProps)
                 value={rootDir}
                 onChange={(e) => setRootDir(e.target.value)}
                 className="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="选择或输入 EnglishPod 资料目录路径"
+                placeholder="Select or enter EnglishPod library folder path"
               />
               <button
                 type="button"

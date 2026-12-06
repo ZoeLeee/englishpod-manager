@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Headphones,
   Loader2,
+  NotebookPen,
   Play,
   RefreshCw,
   Search,
@@ -27,6 +28,7 @@ import {
   updateSettings,
 } from "./api";
 import { LessonCard } from "./components/LessonCard";
+import { NotePopover } from "./components/NotePopover";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import {
@@ -56,6 +58,7 @@ export function App() {
     favoriteIds: [],
     lastPlayedId: null,
     reviewRecords: {},
+    notes: {},
   });
   const [data, setData] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,6 +69,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [showSettings, setShowSettings] = useState(false);
+  const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
@@ -106,6 +110,7 @@ export function App() {
           favoriteIds: p.favoriteIds ?? [],
           lastPlayedId: p.lastPlayedId ?? null,
           reviewRecords: p.reviewRecords ?? {},
+          notes: p.notes ?? {},
         };
         setSettings(s);
         setProgress(normalizedProgress);
@@ -251,6 +256,19 @@ export function App() {
     saveProgress({ ...progress, favoriteIds });
   };
 
+  const handleSaveNote = (id: string, note: string) => {
+    const nextNotes = { ...progress.notes };
+    if (note.trim() === "") {
+      delete nextNotes[id];
+      saveProgress({ ...progress, notes: nextNotes });
+      notify(`已清空 #${id} 笔记`);
+    } else {
+      nextNotes[id] = note;
+      saveProgress({ ...progress, notes: nextNotes });
+      notify(`已保存 #${id} 笔记`);
+    }
+  };
+
   const handlePlay = async (itemId: string, track: MediaTrack) => {
     try {
       const msg = await playMedia(track.path);
@@ -359,6 +377,12 @@ export function App() {
   );
   const isViewingTodayForecast = selectedForecastDate === today;
 
+  const notesCount = useMemo(
+    () =>
+      Object.values(progress.notes).filter((n) => n.trim().length > 0).length,
+    [progress.notes]
+  );
+
   const queryLower = searchQuery.trim().toLowerCase();
 
   const filteredLessons = useMemo(() => {
@@ -376,6 +400,10 @@ export function App() {
       }
       if (category.type === "favorites" && !favoriteSet.has(lesson.id)) {
         return false;
+      }
+      if (category.type === "notes") {
+        const noteText = progress.notes[lesson.id] ?? "";
+        if (noteText.trim().length === 0) return false;
       }
       if (category.type === "learned" && !learnedSet.has(lesson.id)) {
         return false;
@@ -399,7 +427,10 @@ export function App() {
         const matchFile = lesson.tracks.some((t) =>
           t.fileName.toLowerCase().includes(queryLower)
         );
-        return matchId || matchTitle || matchSec || matchFile;
+        const matchNote = (progress.notes[lesson.id] ?? "")
+          .toLowerCase()
+          .includes(queryLower);
+        return matchId || matchTitle || matchSec || matchFile || matchNote;
       }
       return true;
     });
@@ -424,6 +455,7 @@ export function App() {
     learnedSet,
     favoriteSet,
     progress.reviewRecords,
+    progress.notes,
     today,
     selectedForecastDate,
   ]);
@@ -451,6 +483,8 @@ export function App() {
         return "已学课程";
       case "favorites":
         return "我的收藏";
+      case "notes":
+        return "我的笔记";
       case "standalone-media":
         return "合集音视频";
       case "section":
@@ -473,6 +507,7 @@ export function App() {
         onSelect={handleSelectCategory}
         learnedCount={progress.learnedIds.length}
         favoriteCount={progress.favoriteIds.length}
+        notesCount={notesCount}
         dueCount={reviewStats.dueCount}
         inProgressReviewCount={reviewStats.inProgressReviewCount}
         graduatedCount={reviewStats.graduatedCount}
@@ -501,7 +536,7 @@ export function App() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索课号、标题或文件名..."
+                placeholder="Search lesson #, title, filename, or notes..."
                 className="pl-9 pr-8 py-1.5 w-64 text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               {searchQuery && (
@@ -514,7 +549,8 @@ export function App() {
               )}
             </div>
 
-            {category.type !== "standalone-media" && (
+            {category.type !== "standalone-media" &&
+              category.type !== "notes" && (
                 <select
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
@@ -629,6 +665,72 @@ export function App() {
                     </div>
                   </div>
                 ))
+              )}
+            </div>
+          ) : category.type === "notes" ? (
+            <div className="space-y-3 max-w-5xl mx-auto">
+              {filteredLessons.length === 0 ? (
+                <div className="text-center py-16 space-y-2">
+                  <NotebookPen className="w-10 h-10 text-slate-300 mx-auto" />
+                  <p className="text-sm font-medium text-slate-600">
+                    暂无匹配的课程笔记
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    点击任意课程卡片右上角的笔记图标即可随时记录单词、短语或心得。
+                  </p>
+                </div>
+              ) : (
+                filteredLessons.map((lesson) => {
+                  const noteText = progress.notes[lesson.id] ?? "";
+                  const isOpen = openNoteId === lesson.id;
+                  return (
+                    <div
+                      key={lesson.id}
+                      className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 hover:shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                            #{lesson.id}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500 truncate select-text">
+                            {lesson.title}
+                          </span>
+                        </div>
+                        <div className="relative shrink-0">
+                          <button
+                            data-note-trigger={lesson.id}
+                            onClick={() =>
+                              setOpenNoteId((prev) =>
+                                prev === lesson.id ? null : lesson.id
+                              )
+                            }
+                            title="编辑笔记"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
+                              isOpen
+                                ? "bg-indigo-50 border-indigo-300 text-indigo-600"
+                                : "bg-white border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-200"
+                            }`}
+                          >
+                            <NotebookPen className="w-3.5 h-3.5" />
+                            编辑
+                          </button>
+                          {isOpen && (
+                            <NotePopover
+                              lessonId={lesson.id}
+                              initialNote={noteText}
+                              onClose={() => setOpenNoteId(null)}
+                              onSave={handleSaveNote}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed select-text">
+                        {noteText}
+                      </p>
+                    </div>
+                  );
+                })
               )}
             </div>
           ) : (
@@ -746,6 +848,8 @@ export function App() {
                     isFavorite={favoriteSet.has(lesson.id)}
                     isLastPlayed={progress.lastPlayedId === lesson.id}
                     reviewRecord={progress.reviewRecords[lesson.id]}
+                    note={progress.notes[lesson.id] ?? ""}
+                    isNoteOpen={openNoteId === lesson.id}
                     totalStages={intervals.length}
                     today={today}
                     onPlayTrack={handlePlay}
@@ -756,6 +860,11 @@ export function App() {
                     onAdvanceReview={advanceReview}
                     onRepeatReview={repeatReview}
                     onEnrollReview={enrollReview}
+                    onToggleNote={(id) =>
+                      setOpenNoteId((prev) => (prev === id ? null : id))
+                    }
+                    onCloseNote={() => setOpenNoteId(null)}
+                    onSaveNote={handleSaveNote}
                   />
                 ))
               )}

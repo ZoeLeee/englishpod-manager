@@ -5,6 +5,7 @@ import {
   Clock,
   FileText,
   FolderOpen,
+  NotebookPen,
   Play,
   RotateCcw,
   Sparkles,
@@ -13,6 +14,7 @@ import {
 import { formatDuration, formatSize } from "../api";
 import { diffDays, pickRecommendedTrack } from "../ebbinghaus";
 import type { LessonItem, MediaTrack, ReviewRecord } from "../types";
+import { NotePopover } from "./NotePopover";
 
 interface LessonCardProps {
   lesson: LessonItem;
@@ -20,6 +22,8 @@ interface LessonCardProps {
   isFavorite: boolean;
   isLastPlayed: boolean;
   reviewRecord?: ReviewRecord;
+  note: string;
+  isNoteOpen: boolean;
   totalStages: number;
   today: string;
   onPlayTrack: (lessonId: string, track: MediaTrack) => void;
@@ -30,6 +34,9 @@ interface LessonCardProps {
   onAdvanceReview: (lessonId: string) => void;
   onRepeatReview: (lessonId: string) => void;
   onEnrollReview: (lessonId: string) => void;
+  onToggleNote: (lessonId: string) => void;
+  onCloseNote: () => void;
+  onSaveNote: (lessonId: string, note: string) => void;
 }
 
 export function LessonCard({
@@ -38,6 +45,8 @@ export function LessonCard({
   isFavorite,
   isLastPlayed,
   reviewRecord,
+  note,
+  isNoteOpen,
   totalStages,
   today,
   onPlayTrack,
@@ -48,7 +57,11 @@ export function LessonCard({
   onAdvanceReview,
   onRepeatReview,
   onEnrollReview,
+  onToggleNote,
+  onCloseNote,
+  onSaveNote,
 }: LessonCardProps) {
+  const hasNote = note.trim().length > 0;
   const recommendedTrack = pickRecommendedTrack(
     lesson.tracks,
     reviewRecord,
@@ -203,7 +216,27 @@ export function LessonCard({
         </div>
 
         <div className="flex flex-col items-end gap-2 shrink-0">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 relative">
+            <button
+              data-note-trigger={lesson.id}
+              onClick={() => onToggleNote(lesson.id)}
+              title={hasNote ? "查看或编辑笔记" : "添加课程笔记"}
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                isNoteOpen || hasNote
+                  ? "bg-indigo-50 border-indigo-300 text-indigo-600"
+                  : "bg-white border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-200"
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+            </button>
+            {isNoteOpen && (
+              <NotePopover
+                lessonId={lesson.id}
+                initialNote={note}
+                onClose={onCloseNote}
+                onSave={onSaveNote}
+              />
+            )}
             <button
               onClick={() => onToggleFavorite(lesson.id)}
               title={isFavorite ? "取消收藏" : "收藏课程"}

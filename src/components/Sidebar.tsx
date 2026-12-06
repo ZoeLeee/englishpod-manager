@@ -7,6 +7,7 @@ import {
   Folder,
   Headphones,
   Layers,
+  NotebookPen,
   Star,
 } from "lucide-react";
 import type { ScanResult, ViewCategory } from "../types";
@@ -17,6 +18,7 @@ interface SidebarProps {
   onSelect: (cat: ViewCategory) => void;
   learnedCount: number;
   favoriteCount: number;
+  notesCount: number;
   dueCount: number;
   inProgressReviewCount: number;
   graduatedCount: number;
@@ -28,6 +30,7 @@ export function Sidebar({
   onSelect,
   learnedCount,
   favoriteCount,
+  notesCount,
   dueCount,
   inProgressReviewCount,
   graduatedCount,
@@ -140,6 +143,12 @@ export function Sidebar({
             "我的收藏",
             <Star className="w-4 h-4" />,
             favoriteCount
+          )}
+          {navBtn(
+            { type: "notes" },
+            "我的笔记",
+            <NotebookPen className="w-4 h-4" />,
+            notesCount
           )}
         </div>
 

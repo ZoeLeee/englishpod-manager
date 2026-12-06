@@ -84,12 +84,14 @@ export interface UserProgress {
   favoriteIds: string[];
   lastPlayedId: string | null;
   reviewRecords: Record<string, ReviewRecord>;
+  notes: Record<string, string>;
 }
 
 export type ViewCategory =
   | { type: "due-today" }
   | { type: "all-lessons" }
   | { type: "favorites" }
+  | { type: "notes" }
   | { type: "unlearned" }
   | { type: "learned" }
   | { type: "section"; section: string }

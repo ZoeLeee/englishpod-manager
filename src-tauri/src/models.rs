@@ -137,6 +137,8 @@ pub struct UserProgress {
     pub last_played_id: Option<String>,
     #[serde(default)]
     pub review_records: HashMap<String, ReviewRecord>,
+    #[serde(default)]
+    pub notes: HashMap<String, String>,
 }
 
 #[cfg(test)]
@@ -154,5 +156,6 @@ mod tests {
         let parsed_progress: UserProgress = serde_json::from_str(old_progress).unwrap();
         assert_eq!(parsed_progress.learned_ids, vec!["0001"]);
         assert!(parsed_progress.review_records.is_empty());
+        assert!(parsed_progress.notes.is_empty());
     }
 }
