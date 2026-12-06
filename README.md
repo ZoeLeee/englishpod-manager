@@ -52,6 +52,13 @@ pnpm tauri build
 bash scripts/release.sh 0.2.0
 ```
 
+本地补传某个版本到 Gitee 时，先在 `.env.local` 中填写 `GITEE_TOKEN`，然后下载该版本的 GitHub Release 附件并运行同步脚本。公开仓库读取 GitHub Release 无需 `GITHUB_TOKEN`：
+
+```powershell
+gh release download v0.2.2 --repo ZoeLeee/englishpod-manager --dir release-assets
+node --env-file=.env.local scripts/sync-gitee-release.mjs
+```
+
 ## 首次使用
 
 首次启动后，打开“设置”并选择 EnglishPod 资源根目录，保存设置后应用会重新扫描资源目录。音视频与 PDF 均会调用系统默认关联程序打开。

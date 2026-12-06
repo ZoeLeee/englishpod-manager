@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const requiredEnvironment = [
-  "GITHUB_TOKEN",
   "GITHUB_REPOSITORY",
   "GITHUB_SHA",
   "RELEASE_TAG",
@@ -25,6 +24,14 @@ const giteeOwner = "zoelee";
 const giteeRepo = "english-pod-manager";
 const giteeApi = `https://gitee.com/api/v5/repos/${giteeOwner}/${giteeRepo}`;
 const releaseTag = process.env.RELEASE_TAG;
+const githubHeaders = {
+  Accept: "application/vnd.github+json",
+  "X-GitHub-Api-Version": "2022-11-28",
+};
+
+if (process.env.GITHUB_TOKEN) {
+  githubHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+}
 
 async function getWithRetry(url, description, options = {}) {
   const maxAttempts = 3;
@@ -32,10 +39,12 @@ async function getWithRetry(url, description, options = {}) {
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await fetch(url, {
+      const response = await fetch(url, {
         ...options,
         signal: AbortSignal.timeout(60_000),
       });
+      const body = await response.text();
+      return { response, body };
     } catch (error) {
       lastError = error;
       if (attempt === maxAttempts) {
@@ -57,12 +66,12 @@ async function getWithRetry(url, description, options = {}) {
   });
 }
 
-async function readJson(response, description) {
-  const body = await response.text();
+async function readJson(response, description, body) {
+  const responseBody = body ?? await response.text();
   let data;
 
   try {
-    data = body ? JSON.parse(body) : null;
+    data = responseBody ? JSON.parse(responseBody) : null;
   } catch {
     throw new Error(`${description} returned invalid JSON (HTTP ${response.status}).`);
   }
@@ -75,22 +84,26 @@ async function readJson(response, description) {
   return data;
 }
 
-const githubResponse = await getWithRetry(
+const {
+  response: githubResponse,
+  body: githubResponseBody,
+} = await getWithRetry(
   `https://api.github.com/repos/${githubOwner}/${githubRepo}/releases/tags/${encodeURIComponent(releaseTag)}`,
   "Fetching GitHub release",
-  {
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  },
+  { headers: githubHeaders },
 );
-const githubRelease = await readJson(githubResponse, "Fetching GitHub release");
+const githubRelease = await readJson(
+  githubResponse,
+  "Fetching GitHub release",
+  githubResponseBody,
+);
 
 const giteeToken = process.env.GITEE_TOKEN;
 const giteeReleaseUrl = `${giteeApi}/releases/tags/${encodeURIComponent(releaseTag)}?access_token=${encodeURIComponent(giteeToken)}`;
-let giteeReleaseResponse = await getWithRetry(
+let {
+  response: giteeReleaseResponse,
+  body: giteeReleaseBody,
+} = await getWithRetry(
   giteeReleaseUrl,
   "Looking up Gitee release",
 );
@@ -99,7 +112,11 @@ let giteeRelease = null;
 if (giteeReleaseResponse.status === 404) {
   giteeRelease = null;
 } else {
-  const releaseByTag = await readJson(giteeReleaseResponse, "Looking up Gitee release");
+  const releaseByTag = await readJson(
+    giteeReleaseResponse,
+    "Looking up Gitee release",
+    giteeReleaseBody,
+  );
   if (releaseByTag !== null) {
     giteeRelease = releaseByTag;
   }
@@ -133,8 +150,15 @@ const assetsUrl = new URL(`${giteeApi}/releases/${giteeRelease.id}/attach_files`
 assetsUrl.searchParams.set("access_token", giteeToken);
 assetsUrl.searchParams.set("per_page", "100");
 console.log(`Checking Gitee assets for ${releaseTag}.`);
-const assetsResponse = await getWithRetry(assetsUrl, "Listing Gitee release assets");
-const existingAssets = await readJson(assetsResponse, "Listing Gitee release assets");
+const {
+  response: assetsResponse,
+  body: assetsResponseBody,
+} = await getWithRetry(assetsUrl, "Listing Gitee release assets");
+const existingAssets = await readJson(
+  assetsResponse,
+  "Listing Gitee release assets",
+  assetsResponseBody,
+);
 if (!Array.isArray(existingAssets)) {
   throw new Error("Gitee returned an unexpected release-assets response.");
 }
