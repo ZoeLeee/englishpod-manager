@@ -59,9 +59,18 @@ const githubRelease = await readJson(githubResponse, "Fetching GitHub release");
 const giteeToken = process.env.GITEE_TOKEN;
 const giteeReleaseUrl = `${giteeApi}/releases/tags/${encodeURIComponent(releaseTag)}?access_token=${encodeURIComponent(giteeToken)}`;
 let giteeReleaseResponse = await fetch(giteeReleaseUrl);
-let giteeRelease;
+let giteeRelease = null;
 
 if (giteeReleaseResponse.status === 404) {
+  giteeRelease = null;
+} else {
+  const releaseByTag = await readJson(giteeReleaseResponse, "Looking up Gitee release");
+  if (releaseByTag !== null) {
+    giteeRelease = releaseByTag;
+  }
+}
+
+if (giteeRelease === null) {
   const form = new URLSearchParams({
     tag_name: releaseTag,
     name: githubRelease.name || releaseTag,
@@ -78,7 +87,6 @@ if (giteeReleaseResponse.status === 404) {
   giteeRelease = await readJson(giteeReleaseResponse, "Creating Gitee release");
   console.log(`Created Gitee release for ${releaseTag}.`);
 } else {
-  giteeRelease = await readJson(giteeReleaseResponse, "Looking up Gitee release");
   console.log(`Gitee release ${releaseTag} already exists.`);
 }
 
