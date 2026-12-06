@@ -1,6 +1,6 @@
 [package]
 name = "englishpod-desktop"
-version = "0.3.1"
+version = "0.3.2"
 description = "EnglishPod Media Manager"
 authors = ["lizhou"]
 edition = "2021"
