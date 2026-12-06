@@ -26,6 +26,37 @@ const giteeRepo = "english-pod-manager";
 const giteeApi = `https://gitee.com/api/v5/repos/${giteeOwner}/${giteeRepo}`;
 const releaseTag = process.env.RELEASE_TAG;
 
+async function getWithRetry(url, description, options = {}) {
+  const maxAttempts = 3;
+  let lastError;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts) {
+        break;
+      }
+
+      const delayMs = 1_000 * 2 ** (attempt - 1);
+      const errorCode = error?.cause?.code ?? error?.name ?? "network error";
+      console.warn(
+        `${description} failed (${errorCode}); retrying in ${delayMs / 1_000}s (${attempt}/${maxAttempts}).`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  const errorCode = lastError?.cause?.code ?? lastError?.name ?? "network error";
+  throw new Error(`${description} failed after ${maxAttempts} attempts (${errorCode}).`, {
+    cause: lastError,
+  });
+}
+
 async function readJson(response, description) {
   const body = await response.text();
   let data;
@@ -44,8 +75,9 @@ async function readJson(response, description) {
   return data;
 }
 
-const githubResponse = await fetch(
+const githubResponse = await getWithRetry(
   `https://api.github.com/repos/${githubOwner}/${githubRepo}/releases/tags/${encodeURIComponent(releaseTag)}`,
+  "Fetching GitHub release",
   {
     headers: {
       Accept: "application/vnd.github+json",
@@ -58,7 +90,10 @@ const githubRelease = await readJson(githubResponse, "Fetching GitHub release");
 
 const giteeToken = process.env.GITEE_TOKEN;
 const giteeReleaseUrl = `${giteeApi}/releases/tags/${encodeURIComponent(releaseTag)}?access_token=${encodeURIComponent(giteeToken)}`;
-let giteeReleaseResponse = await fetch(giteeReleaseUrl);
+let giteeReleaseResponse = await getWithRetry(
+  giteeReleaseUrl,
+  "Looking up Gitee release",
+);
 let giteeRelease = null;
 
 if (giteeReleaseResponse.status === 404) {
@@ -97,7 +132,8 @@ if (!giteeRelease?.id) {
 const assetsUrl = new URL(`${giteeApi}/releases/${giteeRelease.id}/attach_files`);
 assetsUrl.searchParams.set("access_token", giteeToken);
 assetsUrl.searchParams.set("per_page", "100");
-const assetsResponse = await fetch(assetsUrl);
+console.log(`Checking Gitee assets for ${releaseTag}.`);
+const assetsResponse = await getWithRetry(assetsUrl, "Listing Gitee release assets");
 const existingAssets = await readJson(assetsResponse, "Listing Gitee release assets");
 if (!Array.isArray(existingAssets)) {
   throw new Error("Gitee returned an unexpected release-assets response.");
