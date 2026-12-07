@@ -68,6 +68,7 @@ export function App() {
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [sceneFilter, setSceneFilter] = useState<string>("ALL");
   const [showSettings, setShowSettings] = useState(false);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
@@ -369,6 +370,36 @@ export function App() {
     });
   }, [data]);
 
+  const availableScenes = useMemo(() => {
+    if (!data) return [];
+    const SCENE_ORDER: Record<string, number> = {
+      职场与商务办公: 0,
+      购物与生活服务: 1,
+      餐饮与下厨: 2,
+      出行与旅游住宿: 3,
+      居家与房屋家务: 4,
+      医疗健康与急救: 5,
+      社交情感与家庭: 6,
+      文娱运动与节日: 7,
+      校园与自我成长: 8,
+      时事财经与科普: 9,
+    };
+    const set = new Set<string>();
+    data.lessons.forEach((l) => {
+      if (l.scene) set.add(l.scene);
+    });
+    return Array.from(set).sort((a, b) => {
+      if (a === "其他场景") return 1;
+      if (b === "其他场景") return -1;
+      const ra = SCENE_ORDER[a];
+      const rb = SCENE_ORDER[b];
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return a.localeCompare(b);
+    });
+  }, [data]);
+
   const activeForecastDay = useMemo(
     () =>
       weekForecast.find((d) => d.dateStr === selectedForecastDate) ??
@@ -420,9 +451,13 @@ export function App() {
       if (levelFilter !== "ALL" && lesson.level !== levelFilter) {
         return false;
       }
+      if (sceneFilter !== "ALL" && lesson.scene !== sceneFilter) {
+        return false;
+      }
       if (queryLower) {
         const matchId = lesson.id.toLowerCase().includes(queryLower);
         const matchTitle = lesson.title.toLowerCase().includes(queryLower);
+        const matchScene = (lesson.scene ?? "").toLowerCase().includes(queryLower);
         const matchSec = lesson.section.toLowerCase().includes(queryLower);
         const matchFile = lesson.tracks.some((t) =>
           t.fileName.toLowerCase().includes(queryLower)
@@ -430,7 +465,7 @@ export function App() {
         const matchNote = (progress.notes[lesson.id] ?? "")
           .toLowerCase()
           .includes(queryLower);
-        return matchId || matchTitle || matchSec || matchFile || matchNote;
+        return matchId || matchTitle || matchScene || matchSec || matchFile || matchNote;
       }
       return true;
     });
@@ -451,6 +486,7 @@ export function App() {
     data,
     category,
     levelFilter,
+    sceneFilter,
     queryLower,
     learnedSet,
     favoriteSet,
@@ -551,18 +587,35 @@ export function App() {
 
             {category.type !== "standalone-media" &&
               category.type !== "notes" && (
-                <select
-                  value={levelFilter}
-                  onChange={(e) => setLevelFilter(e.target.value)}
-                  className="px-2.5 py-1.5 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="ALL">全部难度</option>
-                  {availableLevels.map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {lvl}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <select
+                    value={levelFilter}
+                    onChange={(e) => setLevelFilter(e.target.value)}
+                    aria-label="按难度过滤"
+                    className="px-2.5 py-1.5 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="ALL">全部难度</option>
+                    {availableLevels.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={sceneFilter}
+                    onChange={(e) => setSceneFilter(e.target.value)}
+                    aria-label="按场景过滤"
+                    className="px-2.5 py-1.5 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="ALL">全部场景</option>
+                    {availableScenes.map((scene) => (
+                      <option key={scene} value={scene}>
+                        {scene}
+                      </option>
+                    ))}
+                  </select>
+                </>
               )}
 
             <button

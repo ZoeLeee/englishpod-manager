@@ -56,7 +56,7 @@ pub fn save_progress(app: &AppHandle, progress: &UserProgress) -> Result<(), Str
     fs::write(path, json).map_err(|e| format!("保存学习记录失败: {}", e))
 }
 
-pub const CURRENT_CACHE_VERSION: u32 = 6;
+pub const CURRENT_CACHE_VERSION: u32 = 7;
 
 pub fn load_scan_cache(app: &AppHandle, expected_root: &str) -> Option<ScanResult> {
     let dir = data_dir(app).ok()?;

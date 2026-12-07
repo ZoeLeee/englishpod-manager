@@ -11,6 +11,7 @@ use walkdir::{DirEntry, WalkDir};
 use crate::models::{
     LessonItem, MediaTrack, PdfDoc, ScanResult, ScanStats, StandaloneMedia, StandalonePdf,
 };
+use crate::scenes::classify_lesson_scene;
 
 const AUDIO_EXTS: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "aac", "wma"];
 const VIDEO_EXTS: &[&str] = &["mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v"];
@@ -422,12 +423,14 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                 .strip_suffix('|')
                 .map(|s| s.trim().to_string())
                 .unwrap_or(raw_title);
+            let scene = classify_lesson_scene(acc.lesson_num, &title);
 
             LessonItem {
                 id,
                 lesson_num: acc.lesson_num,
                 title,
                 level,
+                scene,
                 section: acc.section,
                 folder_path: acc.folder_path,
                 tracks: acc.tracks,
@@ -497,12 +500,17 @@ mod tests {
             res.stats.scan_duration_ms
         );
         assert_eq!(first.title, "Elementary - Difficult Customer");
+        assert_eq!(first.scene, "购物与生活服务");
         assert!(first.lesson_pdf.is_some());
         assert!(first.transcript_pdf.is_some());
 
         let second = res.lessons.iter().find(|l| l.id == "0002").expect("should have lesson 0002");
         assert_eq!(second.title, "Calling In Sick | Elementary");
         assert_eq!(second.level, "Elementary");
+        assert_eq!(second.scene, "医疗健康与急救");
+
+        let uncategorized_scene_count = res.lessons.iter().filter(|l| l.scene == "其他场景").count();
+        assert_eq!(uncategorized_scene_count, 0);
 
         let eleven = res.lessons.iter().find(|l| l.id == "0011").expect("should have lesson 0011");
         assert_eq!(eleven.level, "Intermediate");

@@ -32,6 +32,8 @@ pub struct LessonItem {
     pub lesson_num: u32,     // numeric sort key
     pub title: String,       // resolved title e.g., "Elementary - Difficult Customer"
     pub level: String,       // e.g., "Elementary", "The Office", etc.
+    #[serde(default)]
+    pub scene: String,       // practical scenario category e.g., "职场与商务办公"
     pub section: String,     // top-level folder e.g., "01、Englishpod博客 001~030"
     pub folder_path: String, // folder containing the lesson files
     pub tracks: Vec<MediaTrack>,

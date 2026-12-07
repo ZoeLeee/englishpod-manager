@@ -169,6 +169,11 @@ export function LessonCard({
             >
               {lesson.level}
             </span>
+            {lesson.scene && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-teal-50 text-teal-700 border border-teal-200">
+                {lesson.scene}
+              </span>
+            )}
             {renderReviewBadge()}
             {isLastPlayed && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-600 text-white">

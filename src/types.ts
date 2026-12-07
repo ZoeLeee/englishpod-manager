@@ -23,6 +23,7 @@ export interface LessonItem {
   lessonNum: number;
   title: string;
   level: string;
+  scene: string;
   section: string;
   folderPath: string;
   tracks: MediaTrack[];

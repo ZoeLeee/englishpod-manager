@@ -1,6 +1,7 @@
 mod launcher;
 mod models;
 mod scanner;
+mod scenes;
 mod store;
 
 use models::{AppSettings, ScanResult, UserProgress};
