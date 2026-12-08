@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "englishpod-desktop"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "lofty",
  "pdf-extract",
