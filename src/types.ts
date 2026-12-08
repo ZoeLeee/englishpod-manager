@@ -29,6 +29,7 @@ export interface LessonItem {
   tracks: MediaTrack[];
   lessonPdf: PdfDoc | null;
   transcriptPdf: PdfDoc | null;
+  srtPath?: string | null;
 }
 
 export interface StandaloneMedia {
@@ -80,12 +81,51 @@ export interface ReviewRecord {
   graduated: boolean;
 }
 
+export interface DialogueTurnOverride {
+  speaker: string;
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface PracticeRecord {
+  shadowingCount: number;
+  roleplayCount: number;
+  totalPracticeSecs: number;
+  lastPracticedAt: string | null;
+  lastRole: string | null;
+  customTurns: DialogueTurnOverride[];
+}
+
 export interface UserProgress {
   learnedIds: string[];
   favoriteIds: string[];
   lastPlayedId: string | null;
   reviewRecords: Record<string, ReviewRecord>;
   notes: Record<string, string>;
+  practiceRecords?: Record<string, PracticeRecord>;
+}
+
+export interface LessonScriptPayload {
+  srtText: string | null;
+  pdfText: string | null;
+  pdfError: string | null;
+}
+
+export interface SrtCue {
+  index: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+export interface DialogueTurn {
+  id: string;
+  speaker: string;
+  text: string;
+  startMs: number;
+  endMs: number;
+  confidence: "pdf-aligned" | "srt-only" | "custom";
 }
 
 export type ViewCategory =

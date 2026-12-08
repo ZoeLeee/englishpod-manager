@@ -39,6 +39,8 @@ pub struct LessonItem {
     pub tracks: Vec<MediaTrack>,
     pub lesson_pdf: Option<PdfDoc>,
     pub transcript_pdf: Option<PdfDoc>,
+    #[serde(default)]
+    pub srt_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +132,32 @@ pub struct ReviewRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct DialogueTurnOverride {
+    pub speaker: String,
+    pub text: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeRecord {
+    #[serde(default)]
+    pub shadowing_count: u32,
+    #[serde(default)]
+    pub roleplay_count: u32,
+    #[serde(default)]
+    pub total_practice_secs: u64,
+    #[serde(default)]
+    pub last_practiced_at: Option<String>,
+    #[serde(default)]
+    pub last_role: Option<String>,
+    #[serde(default)]
+    pub custom_turns: Vec<DialogueTurnOverride>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct UserProgress {
     #[serde(default)]
     pub learned_ids: Vec<String>,
@@ -141,6 +169,8 @@ pub struct UserProgress {
     pub review_records: HashMap<String, ReviewRecord>,
     #[serde(default)]
     pub notes: HashMap<String, String>,
+    #[serde(default)]
+    pub practice_records: HashMap<String, PracticeRecord>,
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarCheck2,
   CalendarClock,
@@ -29,6 +29,7 @@ import {
 } from "./api";
 import { LessonCard } from "./components/LessonCard";
 import { NotePopover } from "./components/NotePopover";
+import { PracticeStudioModal } from "./components/PracticeStudioModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import {
@@ -45,6 +46,8 @@ import {
 } from "./ebbinghaus";
 import type {
   AppSettings,
+  DialogueTurnOverride,
+  LessonItem,
   MediaTrack,
   ScanResult,
   UserProgress,
@@ -59,6 +62,7 @@ export function App() {
     lastPlayedId: null,
     reviewRecords: {},
     notes: {},
+    practiceRecords: {},
   });
   const [data, setData] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +75,10 @@ export function App() {
   const [sceneFilter, setSceneFilter] = useState<string>("ALL");
   const [showSettings, setShowSettings] = useState(false);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
+  const [practiceTarget, setPracticeTarget] = useState<{
+    lesson: LessonItem;
+    mode: "shadowing" | "roleplay";
+  } | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
@@ -112,6 +120,7 @@ export function App() {
           lastPlayedId: p.lastPlayedId ?? null,
           reviewRecords: p.reviewRecords ?? {},
           notes: p.notes ?? {},
+          practiceRecords: p.practiceRecords ?? {},
         };
         setSettings(s);
         setProgress(normalizedProgress);
@@ -166,13 +175,56 @@ export function App() {
     }
   };
 
-  const saveProgress = async (next: UserProgress) => {
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+
+  const saveProgress = async (
+    updater: UserProgress | ((prev: UserProgress) => UserProgress)
+  ) => {
+    const next =
+      typeof updater === "function" ? updater(progressRef.current) : updater;
+    progressRef.current = next;
     setProgress(next);
     try {
       await updateProgress(next);
     } catch (e) {
       notify(`保存进度失败: ${String(e)}`, true);
     }
+  };
+
+  const handleRecordPractice = (
+    lessonId: string,
+    patch: {
+      shadowingDelta?: number;
+      roleplayDelta?: number;
+      secsDelta?: number;
+      lastRole?: string;
+      customTurns?: DialogueTurnOverride[];
+    }
+  ) => {
+    void saveProgress((prev) => {
+      const prevMap = prev.practiceRecords ?? {};
+      const existing = prevMap[lessonId] ?? {
+        shadowingCount: 0,
+        roleplayCount: 0,
+        totalPracticeSecs: 0,
+        lastPracticedAt: null,
+        lastRole: null,
+        customTurns: [],
+      };
+      const nextRec = {
+        shadowingCount: existing.shadowingCount + (patch.shadowingDelta ?? 0),
+        roleplayCount: existing.roleplayCount + (patch.roleplayDelta ?? 0),
+        totalPracticeSecs: existing.totalPracticeSecs + (patch.secsDelta ?? 0),
+        lastPracticedAt: today,
+        lastRole: patch.lastRole ?? existing.lastRole,
+        customTurns: patch.customTurns ?? existing.customTurns,
+      };
+      return {
+        ...prev,
+        practiceRecords: { ...prevMap, [lessonId]: nextRec },
+      };
+    });
   };
 
   const todayNewCount = useMemo(
@@ -257,16 +309,23 @@ export function App() {
     saveProgress({ ...progress, favoriteIds });
   };
 
-  const handleSaveNote = (id: string, note: string) => {
-    const nextNotes = { ...progress.notes };
-    if (note.trim() === "") {
-      delete nextNotes[id];
-      saveProgress({ ...progress, notes: nextNotes });
-      notify(`已清空 #${id} 笔记`);
-    } else {
-      nextNotes[id] = note;
-      saveProgress({ ...progress, notes: nextNotes });
-      notify(`已保存 #${id} 笔记`);
+  const handleSaveNote = (
+    id: string,
+    note: string,
+    options?: { silent?: boolean }
+  ) => {
+    const isEmpty = note.trim() === "";
+    saveProgress((prev) => {
+      const nextNotes = { ...prev.notes };
+      if (isEmpty) {
+        delete nextNotes[id];
+      } else {
+        nextNotes[id] = note;
+      }
+      return { ...prev, notes: nextNotes };
+    });
+    if (!options?.silent) {
+      notify(isEmpty ? `已清空 #${id} 笔记` : `已保存 #${id} 笔记`);
     }
   };
 
@@ -901,11 +960,15 @@ export function App() {
                     isFavorite={favoriteSet.has(lesson.id)}
                     isLastPlayed={progress.lastPlayedId === lesson.id}
                     reviewRecord={progress.reviewRecords[lesson.id]}
+                    practiceRecord={progress.practiceRecords?.[lesson.id]}
                     note={progress.notes[lesson.id] ?? ""}
                     isNoteOpen={openNoteId === lesson.id}
                     totalStages={intervals.length}
                     today={today}
                     onPlayTrack={handlePlay}
+                    onOpenPractice={(l, mode) =>
+                      setPracticeTarget({ lesson: l, mode })
+                    }
                     onOpenPdf={handleOpenPdf}
                     onReveal={handleReveal}
                     onToggleLearned={toggleLearned}
@@ -931,6 +994,21 @@ export function App() {
           settings={settings}
           onClose={() => setShowSettings(false)}
           onSave={handleSaveSettings}
+        />
+      )}
+
+      {practiceTarget && (
+        <PracticeStudioModal
+          lesson={practiceTarget.lesson}
+          initialMode={practiceTarget.mode}
+          reviewRecord={progress.reviewRecords[practiceTarget.lesson.id]}
+          practiceRecord={progress.practiceRecords?.[practiceTarget.lesson.id]}
+          today={today}
+          onClose={() => setPracticeTarget(null)}
+          onOpenPdf={handleOpenPdf}
+          onAdvanceReview={advanceReview}
+          onRepeatReview={repeatReview}
+          onRecordPractice={handleRecordPractice}
         />
       )}
 

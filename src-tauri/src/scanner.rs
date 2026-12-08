@@ -186,6 +186,7 @@ struct LessonAcc {
     lesson_pdf: Option<PdfDoc>,
     transcript_pdf: Option<PdfDoc>,
     transcript_title: Option<String>,
+    srt_path: Option<String>,
 }
 
 pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
@@ -198,6 +199,7 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
     // Regexes for EnglishPod file naming conventions
     let re_ep_media = Regex::new(r"(?i)^englishpod_([a-z])?(\d{3,4})(pb|dg|rv)$").unwrap();
     let re_ep_pdf = Regex::new(r"(?i)^englishpod_([a-z])?(\d{3,4})$").unwrap();
+    let re_ep_srt = Regex::new(r"(?i)^englishpod_([a-z])?(\d{3,4})$").unwrap();
     let re_host_pdf = Regex::new(r"^(\d{3,4})\s*-\s*(.+)$").unwrap();
 
     let mut lesson_map: BTreeMap<String, LessonAcc> = BTreeMap::new();
@@ -228,8 +230,9 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
         let is_audio = is_audio_ext(&ext);
         let is_video = is_video_ext(&ext);
         let is_pdf = ext == "pdf";
+        let is_srt = ext == "srt";
 
-        if !is_audio && !is_video && !is_pdf {
+        if !is_audio && !is_video && !is_pdf && !is_srt {
             continue;
         }
 
@@ -239,7 +242,9 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
             .unwrap_or_default();
         let stem = clean_file_stem(&file_name);
         let section = extract_section(root, path);
-        sections_set.insert(section.clone());
+        if !is_srt {
+            sections_set.insert(section.clone());
+        }
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
         let path_str = path.to_string_lossy().to_string();
 
@@ -270,6 +275,10 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                         folder_path: folder_path.clone(),
                         ..Default::default()
                     });
+                    if acc.section.is_empty() || acc.section.eq_ignore_ascii_case("english_pod") {
+                        acc.section = section.clone();
+                        acc.folder_path = folder_path.clone();
+                    }
                     if acc.level_code.is_none() {
                         acc.level_code = level_code;
                     }
@@ -330,15 +339,25 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                     folder_path: folder_path.clone(),
                     ..Default::default()
                 });
+                if (acc.section.is_empty() || acc.section.eq_ignore_ascii_case("english_pod"))
+                    && !section.eq_ignore_ascii_case("english_pod")
+                {
+                    acc.section = section.clone();
+                    acc.folder_path = folder_path;
+                }
                 if acc.level_code.is_none() {
                     acc.level_code = level_code;
                 }
-                acc.lesson_pdf = Some(PdfDoc {
-                    path: path_str,
-                    file_name,
-                    label: "课程讲义 PDF".to_string(),
-                    size_bytes,
-                });
+                let should_set_pdf = acc.lesson_pdf.is_none()
+                    || !section.eq_ignore_ascii_case("english_pod");
+                if should_set_pdf {
+                    acc.lesson_pdf = Some(PdfDoc {
+                        path: path_str,
+                        file_name,
+                        label: "课程讲义 PDF".to_string(),
+                        size_bytes,
+                    });
+                }
             } else if section.contains("主持人对话文本") {
                 if let Some(caps) = re_host_pdf.captures(&stem) {
                     let raw_num: u32 = caps[1].parse().unwrap_or(0);
@@ -388,6 +407,26 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                     },
                 });
             }
+        } else if is_srt {
+            if let Some(caps) = re_ep_srt.captures(&stem) {
+                let raw_num: u32 = caps[2].parse().unwrap_or(0);
+                if raw_num > 0 {
+                    let id = format!("{:04}", raw_num);
+                    let folder_path = path
+                        .parent()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    let acc = lesson_map.entry(id).or_insert_with(|| LessonAcc {
+                        lesson_num: raw_num,
+                        section: section.clone(),
+                        folder_path,
+                        ..Default::default()
+                    });
+                    if acc.srt_path.is_none() {
+                        acc.srt_path = Some(path_str);
+                    }
+                }
+            }
         }
     }
 
@@ -436,6 +475,7 @@ pub fn scan_directory(root_dir: &str) -> Result<ScanResult, String> {
                 tracks: acc.tracks,
                 lesson_pdf: acc.lesson_pdf,
                 transcript_pdf: acc.transcript_pdf,
+                srt_path: acc.srt_path,
             }
         })
         .collect();
@@ -503,6 +543,11 @@ mod tests {
         assert_eq!(first.scene, "购物与生活服务");
         assert!(first.lesson_pdf.is_some());
         assert!(first.transcript_pdf.is_some());
+        assert!(first.srt_path.is_some());
+
+        let srt_count = res.lessons.iter().filter(|l| l.srt_path.is_some()).count();
+        println!("Lessons with SRT matched: {}", srt_count);
+        assert_eq!(srt_count, 365);
 
         let second = res.lessons.iter().find(|l| l.id == "0002").expect("should have lesson 0002");
         assert_eq!(second.title, "Calling In Sick | Elementary");

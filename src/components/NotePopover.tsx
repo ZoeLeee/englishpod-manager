@@ -5,7 +5,11 @@ interface NotePopoverProps {
   lessonId: string;
   initialNote: string;
   onClose: () => void;
-  onSave: (lessonId: string, note: string) => void;
+  onSave: (
+    lessonId: string,
+    note: string,
+    options?: { silent?: boolean }
+  ) => void;
 }
 
 export function NotePopover({
@@ -15,12 +19,36 @@ export function NotePopover({
   onSave,
 }: NotePopoverProps) {
   const [draft, setDraft] = useState(initialNote);
+  const [autoSaved, setAutoSaved] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const draftRef = useRef(draft);
+  const lastSavedRef = useRef(initialNote.trim() === "" ? "" : initialNote);
+  const onSaveRef = useRef(onSave);
+  const handledCloseRef = useRef(false);
+
+  draftRef.current = draft;
+  onSaveRef.current = onSave;
+
+  const commitIfDirty = (silent: boolean) => {
+    const normalized = draftRef.current.trim() === "" ? "" : draftRef.current;
+    if (normalized === lastSavedRef.current) return false;
+    lastSavedRef.current = normalized;
+    onSaveRef.current(lessonId, normalized, { silent });
+    return true;
+  };
 
   useEffect(() => {
     textareaRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (!handledCloseRef.current) {
+        commitIfDirty(true);
+      }
+    };
+  }, [lessonId]);
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -34,6 +62,8 @@ export function NotePopover({
       ) {
         return;
       }
+      handledCloseRef.current = true;
+      commitIfDirty(true);
       onClose();
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -42,13 +72,39 @@ export function NotePopover({
 
   const handleSave = (e?: React.FormEvent) => {
     e?.preventDefault();
-    onSave(lessonId, draft.trim() === "" ? "" : draft);
+    handledCloseRef.current = true;
+    const normalized = draft.trim() === "" ? "" : draft;
+    lastSavedRef.current = normalized;
+    onSave(lessonId, normalized);
     onClose();
   };
 
   const handleClear = () => {
+    handledCloseRef.current = true;
+    lastSavedRef.current = "";
     onSave(lessonId, "");
     onClose();
+  };
+
+  const handleCancel = () => {
+    handledCloseRef.current = true;
+    onClose();
+  };
+
+  const handleCloseButton = () => {
+    handledCloseRef.current = true;
+    commitIfDirty(true);
+    onClose();
+  };
+
+  const handleTextareaBlur = (e: React.FocusEvent<HTMLTextAreaElement>) => {
+    const nextFocus = e.relatedTarget as Node | null;
+    if (nextFocus && rootRef.current?.contains(nextFocus)) {
+      return;
+    }
+    if (commitIfDirty(true)) {
+      setAutoSaved(true);
+    }
   };
 
   return (
@@ -57,12 +113,21 @@ export function NotePopover({
       className="absolute right-full top-0 mr-2 z-30 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-3 space-y-2.5"
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-700">
-          #{lessonId} 笔记
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-700">
+            #{lessonId} 笔记
+          </span>
+          <span
+            className={`text-[11px] ${
+              autoSaved ? "text-emerald-600" : "text-slate-400"
+            }`}
+          >
+            {autoSaved ? "已自动保存" : "失焦自动保存"}
+          </span>
+        </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleCloseButton}
           title="关闭"
           className="p-0.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
         >
@@ -74,13 +139,17 @@ export function NotePopover({
         <textarea
           ref={textareaRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (autoSaved) setAutoSaved(false);
+          }}
+          onBlur={handleTextareaBlur}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
               handleSave();
             } else if (e.key === "Escape") {
-              onClose();
+              handleCancel();
             }
           }}
           rows={4}
@@ -104,7 +173,7 @@ export function NotePopover({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCancel}
               className="px-2.5 py-1 rounded-md text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
               取消

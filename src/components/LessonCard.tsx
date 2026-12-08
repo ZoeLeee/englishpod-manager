@@ -5,6 +5,7 @@ import {
   Clock,
   FileText,
   FolderOpen,
+  Headphones,
   NotebookPen,
   Play,
   RotateCcw,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { formatDuration, formatSize } from "../api";
 import { diffDays, pickRecommendedTrack } from "../ebbinghaus";
-import type { LessonItem, MediaTrack, ReviewRecord } from "../types";
+import type { LessonItem, MediaTrack, PracticeRecord, ReviewRecord } from "../types";
 import { NotePopover } from "./NotePopover";
 
 interface LessonCardProps {
@@ -22,11 +23,13 @@ interface LessonCardProps {
   isFavorite: boolean;
   isLastPlayed: boolean;
   reviewRecord?: ReviewRecord;
+  practiceRecord?: PracticeRecord;
   note: string;
   isNoteOpen: boolean;
   totalStages: number;
   today: string;
   onPlayTrack: (lessonId: string, track: MediaTrack) => void;
+  onOpenPractice: (lesson: LessonItem, mode: "shadowing" | "roleplay") => void;
   onOpenPdf: (path: string) => void;
   onReveal: (path: string) => void;
   onToggleLearned: (lessonId: string) => void;
@@ -36,7 +39,11 @@ interface LessonCardProps {
   onEnrollReview: (lessonId: string) => void;
   onToggleNote: (lessonId: string) => void;
   onCloseNote: () => void;
-  onSaveNote: (lessonId: string, note: string) => void;
+  onSaveNote: (
+    lessonId: string,
+    note: string,
+    options?: { silent?: boolean }
+  ) => void;
 }
 
 export function LessonCard({
@@ -45,11 +52,13 @@ export function LessonCard({
   isFavorite,
   isLastPlayed,
   reviewRecord,
+  practiceRecord,
   note,
   isNoteOpen,
   totalStages,
   today,
   onPlayTrack,
+  onOpenPractice,
   onOpenPdf,
   onReveal,
   onToggleLearned,
@@ -175,6 +184,15 @@ export function LessonCard({
               </span>
             )}
             {renderReviewBadge()}
+            {(practiceRecord?.shadowingCount || practiceRecord?.roleplayCount) ? (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                跟读 {practiceRecord.shadowingCount} · 对戏 {practiceRecord.roleplayCount}
+              </span>
+            ) : lesson.srtPath ? (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                SRT
+              </span>
+            ) : null}
             {isLastPlayed && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-600 text-white">
                 上次播放
@@ -321,6 +339,16 @@ export function LessonCard({
               >
                 <FileText className="w-3.5 h-3.5 text-amber-500" />
                 对话文本 PDF
+              </button>
+            )}
+            {lesson.tracks.length > 0 && (
+              <button
+                onClick={() => onOpenPractice(lesson, "shadowing")}
+                title="打开影子跟读与情景对戏工作台"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                跟读/对戏
               </button>
             )}
             {activeTrack && (

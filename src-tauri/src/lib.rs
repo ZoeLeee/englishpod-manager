@@ -1,10 +1,12 @@
 mod launcher;
 mod models;
+mod practice;
 mod scanner;
 mod scenes;
 mod store;
 
 use models::{AppSettings, ScanResult, UserProgress};
+use practice::LessonScriptPayload;
 use tauri::AppHandle;
 
 #[tauri::command]
@@ -69,6 +71,30 @@ fn reveal_in_explorer(file_path: String) -> Result<(), String> {
     launcher::reveal_in_explorer(&file_path)
 }
 
+#[tauri::command]
+async fn read_local_file(
+    app: AppHandle,
+    file_path: String,
+) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || practice::read_local_file_bytes(&app, &file_path))
+        .await
+        .map_err(|e| format!("读取线程异常: {}", e))?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn load_lesson_script(
+    app: AppHandle,
+    srt_path: Option<String>,
+    pdf_path: Option<String>,
+) -> Result<LessonScriptPayload, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        practice::load_lesson_script_data(&app, srt_path, pdf_path)
+    })
+    .await
+    .map_err(|e| format!("解析线程异常: {}", e))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -82,6 +108,8 @@ pub fn run() {
             play_media,
             open_pdf,
             reveal_in_explorer,
+            read_local_file,
+            load_lesson_script,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppSettings, ScanResult, UserProgress } from "./types";
+import type {
+  AppSettings,
+  LessonScriptPayload,
+  ScanResult,
+  UserProgress,
+} from "./types";
 
 export async function getSettings(): Promise<AppSettings> {
   return invoke("get_settings");
@@ -34,6 +39,20 @@ export async function openPdf(filePath: string): Promise<void> {
 
 export async function revealInExplorer(filePath: string): Promise<void> {
   return invoke("reveal_in_explorer", { filePath });
+}
+
+export async function readLocalFileBytes(filePath: string): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>("read_local_file", { filePath });
+}
+
+export async function loadLessonScript(
+  srtPath?: string | null,
+  pdfPath?: string | null
+): Promise<LessonScriptPayload> {
+  return invoke("load_lesson_script", {
+    srtPath: srtPath ?? null,
+    pdfPath: pdfPath ?? null,
+  });
 }
 
 export function formatDuration(secs: number): string {
