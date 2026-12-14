@@ -23,7 +23,7 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
     let path = dir.join("settings.json");
     if let Ok(content) = fs::read_to_string(path) {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
-            parsed.reminder_time = crate::models::normalize_reminder_time(&parsed.reminder_time);
+            parsed.normalize();
             return parsed;
         }
     }

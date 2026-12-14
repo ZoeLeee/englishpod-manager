@@ -1,7 +1,13 @@
 import type { MediaTrack, ReviewPreset, ReviewRecord } from "./types";
 
+export type BuiltinReviewPreset = Exclude<ReviewPreset, "custom">;
+
+export const DEFAULT_CUSTOM_INTERVALS = [1, 1, 2, 3, 8, 15];
+export const MAX_CUSTOM_ROUNDS = 24;
+export const MAX_INTERVAL_DAYS = 3650;
+
 export const REVIEW_PRESETS: Record<
-  ReviewPreset,
+  BuiltinReviewPreset,
   { label: string; description: string; intervals: number[] }
 > = {
   standard: {
@@ -16,8 +22,102 @@ export const REVIEW_PRESETS: Record<
   },
 };
 
-export function getIntervals(preset: ReviewPreset | string | undefined): number[] {
+export function normalizeReviewPreset(raw: string | undefined): ReviewPreset {
+  if (raw === "relaxed" || raw === "custom") return raw;
+  return "standard";
+}
+
+export function normalizeCustomIntervals(raw?: number[] | null): number[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [...DEFAULT_CUSTOM_INTERVALS];
+  }
+  const normalized = raw
+    .map((n) => Math.round(Number(n)))
+    .filter((n) => Number.isFinite(n))
+    .map((n) => Math.max(1, Math.min(MAX_INTERVAL_DAYS, n)))
+    .slice(0, MAX_CUSTOM_ROUNDS);
+  return normalized.length > 0 ? normalized : [...DEFAULT_CUSTOM_INTERVALS];
+}
+
+export function getCumulativeDays(intervals: number[]): number[] {
+  let sum = 0;
+  return intervals.map((gap) => {
+    sum += gap;
+    return sum;
+  });
+}
+
+export function parseCustomDaysInput(raw: string): {
+  days: number[];
+  intervals: number[];
+  error: string | null;
+} {
+  const tokens = raw
+    .trim()
+    .split(/[,，、/\s]+/)
+    .filter(Boolean);
+
+  if (tokens.length === 0) {
+    return {
+      days: [],
+      intervals: [],
+      error: "请至少输入 1 个复习天数，例如：1, 2, 4, 7, 15, 30, 60, 90",
+    };
+  }
+
+  if (tokens.length > MAX_CUSTOM_ROUNDS) {
+    return {
+      days: [],
+      intervals: [],
+      error: `最多支持 ${MAX_CUSTOM_ROUNDS} 轮复习`,
+    };
+  }
+
+  const days: number[] = [];
+  for (const token of tokens) {
+    if (!/^\d+$/.test(token)) {
+      return {
+        days: [],
+        intervals: [],
+        error: "请输入正整数天数，并用逗号或空格分隔（如 1, 2, 4, 7, 15, 30, 60, 90）",
+      };
+    }
+    const day = Number(token);
+    if (day < 1 || day > MAX_INTERVAL_DAYS) {
+      return {
+        days: [],
+        intervals: [],
+        error: `天数需在 1 ~ ${MAX_INTERVAL_DAYS} 之间`,
+      };
+    }
+    if (days.length > 0 && day <= days[days.length - 1]) {
+      return {
+        days: [],
+        intervals: [],
+        error: "请填写严格递增的复习天数（例如 1, 2, 4, 7, 15, 30, 60, 90）",
+      };
+    }
+    days.push(day);
+  }
+
+  const intervals = days.map((day, idx) =>
+    idx === 0 ? day : day - days[idx - 1]
+  );
+  return { days, intervals, error: null };
+}
+
+export function formatIntervalsSummary(intervals: number[]): string {
+  const safe = normalizeCustomIntervals(intervals);
+  const cumulative = getCumulativeDays(safe);
+  return `学习后第 ${cumulative.join("、")} 天复习（间隔 ${safe.join("/")} 天）`;
+}
+
+export function getIntervals(
+  preset: ReviewPreset | string | undefined,
+  customIntervals?: number[] | null
+): number[] {
   if (preset === "relaxed") return REVIEW_PRESETS.relaxed.intervals;
+  if (preset === "custom") return normalizeCustomIntervals(customIntervals);
   return REVIEW_PRESETS.standard.intervals;
 }
 
@@ -47,9 +147,10 @@ export function diffDays(fromStr: string, toStr: string): number {
 
 export function startReviewRecord(
   preset: ReviewPreset | undefined,
-  today = getLocalDateStr()
+  today = getLocalDateStr(),
+  customIntervals?: number[] | null
 ): ReviewRecord {
-  const intervals = getIntervals(preset);
+  const intervals = getIntervals(preset, customIntervals);
   return {
     stage: 0,
     firstLearnedAt: today,
@@ -62,9 +163,10 @@ export function startReviewRecord(
 export function advanceReviewRecord(
   record: ReviewRecord,
   preset: ReviewPreset | undefined,
-  today = getLocalDateStr()
+  today = getLocalDateStr(),
+  customIntervals?: number[] | null
 ): ReviewRecord {
-  const intervals = getIntervals(preset);
+  const intervals = getIntervals(preset, customIntervals);
   const nextStage = record.stage + 1;
   if (nextStage >= intervals.length) {
     return {

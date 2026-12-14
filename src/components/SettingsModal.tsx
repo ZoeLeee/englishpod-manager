@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Bell, BellOff, FolderSearch, Send, X } from "lucide-react";
-import { REVIEW_PRESETS } from "../ebbinghaus";
+import {
+  type BuiltinReviewPreset,
+  formatIntervalsSummary,
+  getCumulativeDays,
+  normalizeCustomIntervals,
+  normalizeReviewPreset,
+  parseCustomDaysInput,
+  REVIEW_PRESETS,
+} from "../ebbinghaus";
 import {
   buildReminderContent,
   DEFAULT_REMINDER_ENABLED,
@@ -33,7 +41,10 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [rootDir, setRootDir] = useState(settings.rootDir);
   const [reviewPreset, setReviewPreset] = useState<ReviewPreset>(
-    settings.reviewPreset === "relaxed" ? "relaxed" : "standard"
+    normalizeReviewPreset(settings.reviewPreset)
+  );
+  const [customDaysText, setCustomDaysText] = useState<string>(() =>
+    getCumulativeDays(normalizeCustomIntervals(settings.customIntervals)).join(", ")
   );
   const [dailyNewLimit, setDailyNewLimit] = useState<number>(
     settings.dailyNewLimit ?? 2
@@ -92,13 +103,27 @@ export function SettingsModal({
     }
   };
 
+  const parsedCustom = parseCustomDaysInput(customDaysText);
+  const effectiveCustomIntervals = parsedCustom.error
+    ? normalizeCustomIntervals(settings.customIntervals)
+    : parsedCustom.intervals;
+
+  const handleApplyTemplate = (templateKey: BuiltinReviewPreset) => {
+    const cumulative = getCumulativeDays(REVIEW_PRESETS[templateKey].intervals);
+    setCustomDaysText(cumulative.join(", "));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (reviewPreset === "custom" && parsedCustom.error) {
+      return;
+    }
     setSaving(true);
     try {
       await onSave({
         rootDir: rootDir.trim(),
         reviewPreset,
+        customIntervals: effectiveCustomIntervals,
         dailyNewLimit: Math.max(1, Math.min(20, dailyNewLimit || 2)),
         reminderEnabled,
         reminderTime: normalizeReminderTime(reminderTime),
@@ -154,7 +179,7 @@ export function SettingsModal({
               艾宾浩斯复习节奏
             </label>
             <div className="grid grid-cols-1 gap-2">
-              {(Object.keys(REVIEW_PRESETS) as ReviewPreset[]).map((key) => {
+              {(Object.keys(REVIEW_PRESETS) as BuiltinReviewPreset[]).map((key) => {
                 const preset = REVIEW_PRESETS[key];
                 const active = reviewPreset === key;
                 return (
@@ -177,6 +202,77 @@ export function SettingsModal({
                   </button>
                 );
               })}
+
+              <div
+                className={`rounded-xl border transition-colors ${
+                  reviewPreset === "custom"
+                    ? "border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500"
+                    : "border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setReviewPreset("custom")}
+                  className="w-full text-left p-3 cursor-pointer"
+                >
+                  <div className="text-sm font-medium text-slate-900">
+                    自定义记忆曲线（{effectiveCustomIntervals.length} 轮）
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    {formatIntervalsSummary(effectiveCustomIntervals)}
+                  </div>
+                </button>
+
+                {reviewPreset === "custom" && (
+                  <div className="px-3 pb-3 pt-2.5 border-t border-indigo-200/70 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="custom-review-days-input"
+                        className="text-xs font-medium text-slate-700"
+                      >
+                        学习后第几天复习（逗号或空格分隔）
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate("standard")}
+                          className="px-2 py-0.5 rounded text-[11px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                          套用标准
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate("relaxed")}
+                          className="px-2 py-0.5 rounded text-[11px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                          套用轻松
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      id="custom-review-days-input"
+                      type="text"
+                      value={customDaysText}
+                      onChange={(e) => setCustomDaysText(e.target.value)}
+                      placeholder="例如：1, 2, 4, 7, 15, 30, 60, 90"
+                      className={`w-full px-3 py-2 text-sm rounded-lg border bg-white focus:outline-none focus:ring-2 ${
+                        parsedCustom.error
+                          ? "border-rose-400 focus:ring-rose-500"
+                          : "border-slate-300 focus:ring-indigo-500"
+                      }`}
+                    />
+
+                    {parsedCustom.error ? (
+                      <p className="text-xs text-rose-600">{parsedCustom.error}</p>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        共 {parsedCustom.intervals.length} 轮：{formatIntervalsSummary(parsedCustom.intervals)}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -315,8 +411,8 @@ export function SettingsModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              disabled={saving || (reviewPreset === "custom" && Boolean(parsedCustom.error))}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             >
               {saving ? "保存中..." : "保存并应用"}
             </button>

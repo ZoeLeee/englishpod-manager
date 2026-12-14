@@ -41,6 +41,8 @@ import {
   getIntervals,
   getLocalDateStr,
   isReviewDue,
+  normalizeCustomIntervals,
+  normalizeReviewPreset,
   parseDateStr,
   repeatReviewRecord,
   rescheduleOverdueRecords,
@@ -109,7 +111,18 @@ export function App() {
   const [selectedForecastDate, setSelectedForecastDate] = useState<string>(() =>
     getLocalDateStr()
   );
-  const intervals = getIntervals(settings?.reviewPreset);
+  const intervals = getIntervals(
+    settings?.reviewPreset,
+    settings?.customIntervals
+  );
+
+  const normalizeLoadedSettings = (s: AppSettings): AppSettings => ({
+    ...s,
+    reviewPreset: normalizeReviewPreset(s.reviewPreset),
+    customIntervals: normalizeCustomIntervals(s.customIntervals),
+    reminderEnabled: s.reminderEnabled ?? DEFAULT_REMINDER_ENABLED,
+    reminderTime: normalizeReminderTime(s.reminderTime),
+  });
 
   useEffect(() => {
     const syncDate = () => {
@@ -144,11 +157,7 @@ export function App() {
           notes: p.notes ?? {},
           practiceRecords: p.practiceRecords ?? {},
         };
-        const normalizedSettings: AppSettings = {
-          ...s,
-          reminderEnabled: s.reminderEnabled ?? DEFAULT_REMINDER_ENABLED,
-          reminderTime: normalizeReminderTime(s.reminderTime),
-        };
+        const normalizedSettings = normalizeLoadedSettings(s);
         setSettings(normalizedSettings);
         setProgress(normalizedProgress);
 
@@ -194,11 +203,7 @@ export function App() {
   const handleSaveSettings = async (next: AppSettings) => {
     const rootChanged = settings?.rootDir !== next.rootDir;
     const saved = await updateSettings(next);
-    const normalizedSaved: AppSettings = {
-      ...saved,
-      reminderEnabled: saved.reminderEnabled ?? DEFAULT_REMINDER_ENABLED,
-      reminderTime: normalizeReminderTime(saved.reminderTime),
-    };
+    const normalizedSaved = normalizeLoadedSettings(saved);
     lastReminderCheckRef.current = Date.now();
     setSettings(normalizedSaved);
     if (rootChanged) {
@@ -283,36 +288,57 @@ export function App() {
     }
 
     const learnedIds = [...progress.learnedIds, id];
-    const record = startReviewRecord(settings?.reviewPreset, today);
+    const record = startReviewRecord(
+      settings?.reviewPreset,
+      today,
+      settings?.customIntervals
+    );
     const nextRecords = { ...progress.reviewRecords, [id]: record };
     saveProgress({ ...progress, learnedIds, reviewRecords: nextRecords });
 
+    const firstDays = diffDays(today, record.nextReviewAt);
+    const whenLabel = firstDays === 1 ? "明天" : `${firstDays} 天后`;
     const limit = settings?.dailyNewLimit ?? 2;
     if (todayNewCount + 1 > limit) {
       notify(
-        `已开启 #${id} 艾宾浩斯计划（明天首次复习）。提示：今日已新学 ${
+        `已开启 #${id} 艾宾浩斯计划（${whenLabel}首次复习）。提示：今日已新学 ${
           todayNewCount + 1
         } 课，超过建议上限 ${limit} 课，注意控制节奏哦`
       );
     } else {
-      notify(`已标记 #${id} 已学，明天（${record.nextReviewAt}）进入第 1 轮复习`);
+      notify(
+        `已标记 #${id} 已学，${whenLabel}（${record.nextReviewAt}）进入第 1 轮复习`
+      );
     }
   };
 
   const enrollReview = (id: string) => {
-    const record = startReviewRecord(settings?.reviewPreset, today);
+    const record = startReviewRecord(
+      settings?.reviewPreset,
+      today,
+      settings?.customIntervals
+    );
     const nextRecords = { ...progress.reviewRecords, [id]: record };
     const learnedIds = progress.learnedIds.includes(id)
       ? progress.learnedIds
       : [...progress.learnedIds, id];
     saveProgress({ ...progress, learnedIds, reviewRecords: nextRecords });
-    notify(`#${id} 已加入艾宾浩斯计划，明天（${record.nextReviewAt}）开始第 1 轮复习`);
+    const firstDays = diffDays(today, record.nextReviewAt);
+    const whenLabel = firstDays === 1 ? "明天" : `${firstDays} 天后`;
+    notify(
+      `#${id} 已加入艾宾浩斯计划，${whenLabel}（${record.nextReviewAt}）开始第 1 轮复习`
+    );
   };
 
   const advanceReview = (id: string) => {
     const current = progress.reviewRecords[id];
     if (!current) return;
-    const nextRec = advanceReviewRecord(current, settings?.reviewPreset, today);
+    const nextRec = advanceReviewRecord(
+      current,
+      settings?.reviewPreset,
+      today,
+      settings?.customIntervals
+    );
     const nextRecords = { ...progress.reviewRecords, [id]: nextRec };
     saveProgress({ ...progress, reviewRecords: nextRecords });
     if (nextRec.graduated) {

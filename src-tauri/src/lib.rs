@@ -16,7 +16,7 @@ fn get_settings(app: AppHandle) -> AppSettings {
 
 #[tauri::command]
 fn update_settings(app: AppHandle, mut settings: AppSettings) -> Result<AppSettings, String> {
-    settings.reminder_time = models::normalize_reminder_time(&settings.reminder_time);
+    settings.normalize();
     store::save_settings(&app, &settings)?;
     Ok(settings)
 }

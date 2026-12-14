@@ -65,11 +65,12 @@ export interface ScanResult {
   stats: ScanStats;
 }
 
-export type ReviewPreset = "standard" | "relaxed";
+export type ReviewPreset = "standard" | "relaxed" | "custom";
 
 export interface AppSettings {
   rootDir: string;
   reviewPreset: ReviewPreset;
+  customIntervals: number[];
   dailyNewLimit: number;
   reminderEnabled: boolean;
   reminderTime: string;

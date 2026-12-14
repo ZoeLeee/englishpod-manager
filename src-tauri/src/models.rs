@@ -90,6 +90,10 @@ fn default_review_preset() -> String {
     "standard".to_string()
 }
 
+fn default_custom_intervals() -> Vec<u32> {
+    vec![1, 1, 2, 3, 8, 15]
+}
+
 fn default_daily_new_limit() -> u32 {
     2
 }
@@ -100,6 +104,28 @@ fn default_reminder_enabled() -> bool {
 
 fn default_reminder_time() -> String {
     "21:00".to_string()
+}
+
+pub fn normalize_review_preset(raw: &str) -> String {
+    match raw.trim() {
+        "relaxed" => "relaxed".to_string(),
+        "custom" => "custom".to_string(),
+        _ => default_review_preset(),
+    }
+}
+
+pub fn normalize_custom_intervals(raw: &[u32]) -> Vec<u32> {
+    let normalized: Vec<u32> = raw
+        .iter()
+        .copied()
+        .map(|d| d.clamp(1, 3650))
+        .take(24)
+        .collect();
+    if normalized.is_empty() {
+        default_custom_intervals()
+    } else {
+        normalized
+    }
 }
 
 pub fn normalize_reminder_time(raw: &str) -> String {
@@ -120,12 +146,22 @@ pub struct AppSettings {
     pub root_dir: String,
     #[serde(default = "default_review_preset")]
     pub review_preset: String,
+    #[serde(default = "default_custom_intervals")]
+    pub custom_intervals: Vec<u32>,
     #[serde(default = "default_daily_new_limit")]
     pub daily_new_limit: u32,
     #[serde(default = "default_reminder_enabled")]
     pub reminder_enabled: bool,
     #[serde(default = "default_reminder_time")]
     pub reminder_time: String,
+}
+
+impl AppSettings {
+    pub fn normalize(&mut self) {
+        self.review_preset = normalize_review_preset(&self.review_preset);
+        self.custom_intervals = normalize_custom_intervals(&self.custom_intervals);
+        self.reminder_time = normalize_reminder_time(&self.reminder_time);
+    }
 }
 
 impl Default for AppSettings {
@@ -138,6 +174,7 @@ impl Default for AppSettings {
         Self {
             root_dir,
             review_preset: default_review_preset(),
+            custom_intervals: default_custom_intervals(),
             daily_new_limit: default_daily_new_limit(),
             reminder_enabled: default_reminder_enabled(),
             reminder_time: default_reminder_time(),
@@ -208,6 +245,7 @@ mod tests {
         let old_settings = r#"{"rootDir":"H:\\Learn\\EnglishPod","playerPath":"C:\\foo.lnk"}"#;
         let parsed_settings: AppSettings = serde_json::from_str(old_settings).unwrap();
         assert_eq!(parsed_settings.review_preset, "standard");
+        assert_eq!(parsed_settings.custom_intervals, vec![1, 1, 2, 3, 8, 15]);
         assert_eq!(parsed_settings.daily_new_limit, 2);
         assert!(parsed_settings.reminder_enabled);
         assert_eq!(parsed_settings.reminder_time, "21:00");
@@ -226,5 +264,13 @@ mod tests {
         assert_eq!(normalize_reminder_time("24:00"), "21:00");
         assert_eq!(normalize_reminder_time("12:60"), "21:00");
         assert_eq!(normalize_reminder_time("invalid"), "21:00");
+    }
+
+    #[test]
+    fn normalize_custom_intervals_clamps_and_falls_back() {
+        assert_eq!(normalize_custom_intervals(&[]), vec![1, 1, 2, 3, 8, 15]);
+        assert_eq!(normalize_custom_intervals(&[0, 5, 5000]), vec![1, 5, 3650]);
+        assert_eq!(normalize_review_preset("custom"), "custom");
+        assert_eq!(normalize_review_preset("unknown"), "standard");
     }
 }
