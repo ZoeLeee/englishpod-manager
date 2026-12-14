@@ -94,6 +94,26 @@ fn default_daily_new_limit() -> u32 {
     2
 }
 
+fn default_reminder_enabled() -> bool {
+    true
+}
+
+fn default_reminder_time() -> String {
+    "21:00".to_string()
+}
+
+pub fn normalize_reminder_time(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some((h_str, m_str)) = trimmed.split_once(':') {
+        if let (Ok(h), Ok(m)) = (h_str.parse::<u32>(), m_str.parse::<u32>()) {
+            if h < 24 && m < 60 {
+                return format!("{:02}:{:02}", h, m);
+            }
+        }
+    }
+    default_reminder_time()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -102,6 +122,10 @@ pub struct AppSettings {
     pub review_preset: String,
     #[serde(default = "default_daily_new_limit")]
     pub daily_new_limit: u32,
+    #[serde(default = "default_reminder_enabled")]
+    pub reminder_enabled: bool,
+    #[serde(default = "default_reminder_time")]
+    pub reminder_time: String,
 }
 
 impl Default for AppSettings {
@@ -115,6 +139,8 @@ impl Default for AppSettings {
             root_dir,
             review_preset: default_review_preset(),
             daily_new_limit: default_daily_new_limit(),
+            reminder_enabled: default_reminder_enabled(),
+            reminder_time: default_reminder_time(),
         }
     }
 }
@@ -183,11 +209,22 @@ mod tests {
         let parsed_settings: AppSettings = serde_json::from_str(old_settings).unwrap();
         assert_eq!(parsed_settings.review_preset, "standard");
         assert_eq!(parsed_settings.daily_new_limit, 2);
+        assert!(parsed_settings.reminder_enabled);
+        assert_eq!(parsed_settings.reminder_time, "21:00");
 
         let old_progress = r#"{"learnedIds":["0001"],"favoriteIds":[],"lastPlayedId":null}"#;
         let parsed_progress: UserProgress = serde_json::from_str(old_progress).unwrap();
         assert_eq!(parsed_progress.learned_ids, vec!["0001"]);
         assert!(parsed_progress.review_records.is_empty());
         assert!(parsed_progress.notes.is_empty());
+    }
+
+    #[test]
+    fn normalize_reminder_time_validates_and_formats() {
+        assert_eq!(normalize_reminder_time("9:5"), "09:05");
+        assert_eq!(normalize_reminder_time(" 21:30 "), "21:30");
+        assert_eq!(normalize_reminder_time("24:00"), "21:00");
+        assert_eq!(normalize_reminder_time("12:60"), "21:00");
+        assert_eq!(normalize_reminder_time("invalid"), "21:00");
     }
 }

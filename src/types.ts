@@ -71,6 +71,8 @@ export interface AppSettings {
   rootDir: string;
   reviewPreset: ReviewPreset;
   dailyNewLimit: number;
+  reminderEnabled: boolean;
+  reminderTime: string;
 }
 
 export interface ReviewRecord {

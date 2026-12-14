@@ -15,7 +15,8 @@ fn get_settings(app: AppHandle) -> AppSettings {
 }
 
 #[tauri::command]
-fn update_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
+fn update_settings(app: AppHandle, mut settings: AppSettings) -> Result<AppSettings, String> {
+    settings.reminder_time = models::normalize_reminder_time(&settings.reminder_time);
     store::save_settings(&app, &settings)?;
     Ok(settings)
 }
@@ -99,6 +100,7 @@ async fn load_lesson_script(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_settings,

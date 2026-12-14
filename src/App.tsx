@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
+  BellOff,
   CalendarCheck2,
   CalendarClock,
   Clock,
@@ -44,6 +46,16 @@ import {
   rescheduleOverdueRecords,
   startReviewRecord,
 } from "./ebbinghaus";
+import {
+  buildReminderContent,
+  DEFAULT_REMINDER_ENABLED,
+  getLastTriggeredReminder,
+  markReminderTriggered,
+  msUntilNextReminder,
+  normalizeReminderTime,
+  sendDesktopNotification,
+  shouldTriggerReminderAt,
+} from "./reminder";
 import type {
   AppSettings,
   DialogueTurnOverride,
@@ -82,6 +94,16 @@ export function App() {
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
+  const [activeReminder, setActiveReminder] = useState<{
+    title: string;
+    body: string;
+  } | null>(null);
+  const lastReminderCheckRef = useRef<number>(Date.now());
+  const reminderContextRef = useRef<{
+    dueCount: number;
+    todayNewCount: number;
+    dailyNewLimit: number;
+  }>({ dueCount: 0, todayNewCount: 0, dailyNewLimit: 2 });
 
   const [today, setToday] = useState(() => getLocalDateStr());
   const [selectedForecastDate, setSelectedForecastDate] = useState<string>(() =>
@@ -122,7 +144,12 @@ export function App() {
           notes: p.notes ?? {},
           practiceRecords: p.practiceRecords ?? {},
         };
-        setSettings(s);
+        const normalizedSettings: AppSettings = {
+          ...s,
+          reminderEnabled: s.reminderEnabled ?? DEFAULT_REMINDER_ENABLED,
+          reminderTime: normalizeReminderTime(s.reminderTime),
+        };
+        setSettings(normalizedSettings);
         setProgress(normalizedProgress);
 
         if (!s.rootDir.trim()) {
@@ -167,11 +194,21 @@ export function App() {
   const handleSaveSettings = async (next: AppSettings) => {
     const rootChanged = settings?.rootDir !== next.rootDir;
     const saved = await updateSettings(next);
-    setSettings(saved);
+    const normalizedSaved: AppSettings = {
+      ...saved,
+      reminderEnabled: saved.reminderEnabled ?? DEFAULT_REMINDER_ENABLED,
+      reminderTime: normalizeReminderTime(saved.reminderTime),
+    };
+    lastReminderCheckRef.current = Date.now();
+    setSettings(normalizedSaved);
     if (rootChanged) {
-      await handleRefresh(saved.rootDir);
+      await handleRefresh(normalizedSaved.rootDir);
     } else {
-      notify("艾宾浩斯复习设置已更新");
+      notify(
+        normalizedSaved.reminderEnabled
+          ? `设置已更新（每日 ${normalizedSaved.reminderTime} 提醒）`
+          : "设置已更新（每日提醒已关闭）"
+      );
     }
   };
 
@@ -459,6 +496,52 @@ export function App() {
     });
   }, [data]);
 
+  const reminderEnabled = settings?.reminderEnabled ?? DEFAULT_REMINDER_ENABLED;
+  const reminderTime = normalizeReminderTime(settings?.reminderTime);
+
+  reminderContextRef.current = {
+    dueCount: reviewStats.dueCount,
+    todayNewCount,
+    dailyNewLimit: settings?.dailyNewLimit ?? 2,
+  };
+
+  useEffect(() => {
+    if (!settings || !reminderEnabled) return;
+
+    const checkAndTrigger = () => {
+      const now = new Date();
+      const shouldFire = shouldTriggerReminderAt({
+        enabled: true,
+        timeStr: reminderTime,
+        now,
+        lastCheckedAtMs: lastReminderCheckRef.current,
+        lastTriggered: getLastTriggeredReminder(),
+      });
+      lastReminderCheckRef.current = now.getTime();
+      if (!shouldFire) return;
+
+      markReminderTriggered(getLocalDateStr(now), reminderTime);
+      const { dueCount, todayNewCount: newCount, dailyNewLimit } =
+        reminderContextRef.current;
+      const content = buildReminderContent(dueCount, newCount, dailyNewLimit);
+      setActiveReminder(content);
+      void sendDesktopNotification(content.title, content.body);
+    };
+
+    const delayMs = msUntilNextReminder(reminderTime) + 250;
+    const timeoutId = window.setTimeout(checkAndTrigger, delayMs);
+    const intervalId = window.setInterval(checkAndTrigger, 20_000);
+    window.addEventListener("focus", checkAndTrigger);
+    document.addEventListener("visibilitychange", checkAndTrigger);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", checkAndTrigger);
+      document.removeEventListener("visibilitychange", checkAndTrigger);
+    };
+  }, [settings, reminderEnabled, reminderTime]);
+
   const activeForecastDay = useMemo(
     () =>
       weekForecast.find((d) => d.dateStr === selectedForecastDate) ??
@@ -690,6 +773,27 @@ export function App() {
 
             <button
               onClick={() => setShowSettings(true)}
+              title={
+                reminderEnabled
+                  ? `每日 ${reminderTime} 学习提醒已开启（点击修改）`
+                  : "每日学习提醒已关闭（点击修改）"
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                reminderEnabled
+                  ? "border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100/70"
+                  : "border-slate-200 bg-slate-50 text-slate-400 hover:bg-slate-100"
+              }`}
+            >
+              {reminderEnabled ? (
+                <Bell className="w-3.5 h-3.5" />
+              ) : (
+                <BellOff className="w-3.5 h-3.5" />
+              )}
+              <span>{reminderEnabled ? reminderTime : "提醒关闭"}</span>
+            </button>
+
+            <button
+              onClick={() => setShowSettings(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <Settings className="w-4 h-4" />
@@ -697,6 +801,39 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {activeReminder && (
+          <div className="bg-indigo-600 text-white px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Bell className="w-4 h-4 shrink-0 text-amber-300" />
+              <div className="text-xs sm:text-sm min-w-0">
+                <span className="font-semibold mr-2">{activeReminder.title}：</span>
+                <span className="text-indigo-100">{activeReminder.body}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {reviewStats.dueCount > 0 && category.type !== "due-today" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectCategory({ type: "due-today" });
+                    setActiveReminder(null);
+                  }}
+                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-white text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                >
+                  去复习 ({reviewStats.dueCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveReminder(null)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-500/80 text-white hover:bg-indigo-500 cursor-pointer"
+              >
+                知道了
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Content List */}
         <div className="flex-1 overflow-y-auto p-6">
@@ -992,6 +1129,8 @@ export function App() {
       {showSettings && settings && (
         <SettingsModal
           settings={settings}
+          dueCount={reviewStats.dueCount}
+          todayNewCount={todayNewCount}
           onClose={() => setShowSettings(false)}
           onSave={handleSaveSettings}
         />
