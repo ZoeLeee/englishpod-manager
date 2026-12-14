@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "major": "node scripts/release-version.mjs major",
+    "minor": "node scripts/release-version.mjs minor",
+    "patch": "node scripts/release-version.mjs patch"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",

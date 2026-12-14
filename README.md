@@ -52,6 +52,16 @@ pnpm tauri build
 bash scripts/release.sh 0.2.0
 ```
 
+也可以根据 `package.json` 中的当前版本自动递增并发布：
+
+```powershell
+pnpm major
+pnpm minor
+pnpm patch
+```
+
+例如当前版本为 `0.2.0` 时，三个命令分别发布 `1.0.0`、`0.3.0` 和 `0.2.1`。
+
 本地补传某个版本到 Gitee 时，先在 `.env.local` 中填写 `GITEE_TOKEN`，然后下载该版本的 GitHub Release 附件并运行同步脚本。公开仓库读取 GitHub Release 无需 `GITHUB_TOKEN`：
 
 ```powershell
