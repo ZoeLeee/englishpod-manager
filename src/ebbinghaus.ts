@@ -1,10 +1,22 @@
-import type { MediaTrack, ReviewPreset, ReviewRecord } from "./types";
+import type { AnkiRating, MediaTrack, ReviewPreset, ReviewRecord } from "./types";
 
-export type BuiltinReviewPreset = Exclude<ReviewPreset, "custom">;
+export type BuiltinReviewPreset = "standard" | "relaxed";
 
 export const DEFAULT_CUSTOM_INTERVALS = [1, 1, 2, 3, 8, 15];
 export const MAX_CUSTOM_ROUNDS = 24;
 export const MAX_INTERVAL_DAYS = 3650;
+
+export const DEFAULT_ANKI_EASE = 2.5;
+export const MIN_ANKI_EASE = 1.3;
+export const MAX_ANKI_EASE = 3.0;
+export const MAX_ANKI_INTERVAL = 365;
+
+export const ANKI_RATING_LABELS: Record<AnkiRating, string> = {
+  again: "重来",
+  hard: "困难",
+  good: "一般",
+  easy: "简单",
+};
 
 export const REVIEW_PRESETS: Record<
   BuiltinReviewPreset,
@@ -23,7 +35,7 @@ export const REVIEW_PRESETS: Record<
 };
 
 export function normalizeReviewPreset(raw: string | undefined): ReviewPreset {
-  if (raw === "relaxed" || raw === "custom") return raw;
+  if (raw === "relaxed" || raw === "custom" || raw === "anki") return raw;
   return "standard";
 }
 
@@ -118,6 +130,7 @@ export function getIntervals(
 ): number[] {
   if (preset === "relaxed") return REVIEW_PRESETS.relaxed.intervals;
   if (preset === "custom") return normalizeCustomIntervals(customIntervals);
+  if (preset === "anki") return [1, 4, 10, 25];
   return REVIEW_PRESETS.standard.intervals;
 }
 
@@ -151,12 +164,92 @@ export function startReviewRecord(
   customIntervals?: number[] | null
 ): ReviewRecord {
   const intervals = getIntervals(preset, customIntervals);
+  const firstInterval = intervals[0];
   return {
     stage: 0,
     firstLearnedAt: today,
     lastReviewedAt: today,
-    nextReviewAt: addDays(today, intervals[0]),
+    nextReviewAt: addDays(today, firstInterval),
     graduated: false,
+    ...(preset === "anki"
+      ? { intervalDays: firstInterval, easeFactor: DEFAULT_ANKI_EASE }
+      : {}),
+  };
+}
+
+export function previewAnkiIntervals(
+  record: ReviewRecord
+): Record<AnkiRating, number> {
+  const rawPrev =
+    record.intervalDays ?? diffDays(record.lastReviewedAt, record.nextReviewAt);
+  const prevInterval = Math.max(1, rawPrev);
+  const ease = Math.max(
+    MIN_ANKI_EASE,
+    Math.min(MAX_ANKI_EASE, record.easeFactor ?? DEFAULT_ANKI_EASE)
+  );
+
+  if (record.stage === 0 || prevInterval <= 1) {
+    return {
+      again: 1,
+      hard: 2,
+      good: 4,
+      easy: 7,
+    };
+  }
+
+  const hard = Math.min(
+    MAX_ANKI_INTERVAL,
+    Math.max(prevInterval + 1, Math.round(prevInterval * 1.2))
+  );
+  const good = Math.min(
+    MAX_ANKI_INTERVAL,
+    Math.max(hard + 1, Math.round(prevInterval * ease))
+  );
+  const easy = Math.min(
+    MAX_ANKI_INTERVAL,
+    Math.max(good + 1, Math.round(prevInterval * ease * 1.3))
+  );
+
+  return {
+    again: 1,
+    hard,
+    good,
+    easy,
+  };
+}
+
+export function rateAnkiReviewRecord(
+  record: ReviewRecord,
+  rating: AnkiRating,
+  today = getLocalDateStr()
+): ReviewRecord {
+  const previews = previewAnkiIntervals(record);
+  const nextInterval = previews[rating];
+  const baseEase = Math.max(
+    MIN_ANKI_EASE,
+    Math.min(MAX_ANKI_EASE, record.easeFactor ?? DEFAULT_ANKI_EASE)
+  );
+
+  let nextEase = baseEase;
+  let nextStage = record.stage + 1;
+
+  if (rating === "again") {
+    nextEase = Math.max(MIN_ANKI_EASE, Number((baseEase - 0.2).toFixed(2)));
+    nextStage = 0;
+  } else if (rating === "hard") {
+    nextEase = Math.max(MIN_ANKI_EASE, Number((baseEase - 0.15).toFixed(2)));
+  } else if (rating === "easy") {
+    nextEase = Math.min(MAX_ANKI_EASE, Number((baseEase + 0.15).toFixed(2)));
+  }
+
+  return {
+    ...record,
+    stage: nextStage,
+    lastReviewedAt: today,
+    nextReviewAt: addDays(today, nextInterval),
+    graduated: false,
+    intervalDays: nextInterval,
+    easeFactor: nextEase,
   };
 }
 

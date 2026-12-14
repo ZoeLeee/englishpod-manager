@@ -33,6 +33,7 @@ import {
   parsePdfDialogue,
   type MaskMode,
 } from "../practice/scriptAligner";
+import { AnkiRatingButtons } from "./AnkiRatingButtons";
 import {
   compareSpokenWords,
   getSpeechRecognitionCtor,
@@ -41,6 +42,7 @@ import {
 import { parseSrt } from "../practice/srtParser";
 import { extractWaveformPeaks } from "../practice/vad";
 import type {
+  AnkiRating,
   DialogueTurn,
   DialogueTurnOverride,
   LessonItem,
@@ -65,11 +67,13 @@ interface PracticeStudioModalProps {
   initialMode?: StudioMode;
   reviewRecord?: ReviewRecord;
   practiceRecord?: PracticeRecord;
+  isAnkiMode?: boolean;
   today: string;
   onClose: () => void;
   onOpenPdf: (path: string) => void;
   onAdvanceReview?: (lessonId: string) => void;
   onRepeatReview?: (lessonId: string) => void;
+  onRateAnki?: (lessonId: string, rating: AnkiRating) => void;
   onRecordPractice: (
     lessonId: string,
     patch: {
@@ -95,11 +99,13 @@ export function PracticeStudioModal({
   initialMode = "shadowing",
   reviewRecord,
   practiceRecord,
+  isAnkiMode = false,
   today,
   onClose,
   onOpenPdf,
   onAdvanceReview,
   onRepeatReview,
+  onRateAnki,
   onRecordPractice,
 }: PracticeStudioModalProps) {
   const pbTrack = useMemo(
@@ -1137,23 +1143,34 @@ export function PracticeStudioModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {isDueNow && onRepeatReview && onAdvanceReview && (
-              <>
-                <button
-                  onClick={() => onRepeatReview(lesson.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
-                  重听
-                </button>
-                <button
-                  onClick={() => onAdvanceReview(lesson.id)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  记住啦
-                </button>
-              </>
+            {isDueNow && reviewRecord && (
+              isAnkiMode && onRateAnki ? (
+                <AnkiRatingButtons
+                  reviewRecord={reviewRecord}
+                  compact
+                  onRate={(rating) => onRateAnki(lesson.id, rating)}
+                />
+              ) : (
+                onRepeatReview &&
+                onAdvanceReview && (
+                  <>
+                    <button
+                      onClick={() => onRepeatReview(lesson.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
+                      重听
+                    </button>
+                    <button
+                      onClick={() => onAdvanceReview(lesson.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      记住啦
+                    </button>
+                  </>
+                )
+              )
             )}
             <button
               onClick={onClose}

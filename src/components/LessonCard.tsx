@@ -14,7 +14,14 @@ import {
 } from "lucide-react";
 import { formatDuration, formatSize } from "../api";
 import { diffDays, pickRecommendedTrack } from "../ebbinghaus";
-import type { LessonItem, MediaTrack, PracticeRecord, ReviewRecord } from "../types";
+import type {
+  AnkiRating,
+  LessonItem,
+  MediaTrack,
+  PracticeRecord,
+  ReviewRecord,
+} from "../types";
+import { AnkiRatingButtons } from "./AnkiRatingButtons";
 import { NotePopover } from "./NotePopover";
 
 interface LessonCardProps {
@@ -27,6 +34,7 @@ interface LessonCardProps {
   note: string;
   isNoteOpen: boolean;
   totalStages: number;
+  isAnkiMode?: boolean;
   today: string;
   onPlayTrack: (lessonId: string, track: MediaTrack) => void;
   onOpenPractice: (lesson: LessonItem, mode: "shadowing" | "roleplay") => void;
@@ -36,6 +44,7 @@ interface LessonCardProps {
   onToggleFavorite: (lessonId: string) => void;
   onAdvanceReview: (lessonId: string) => void;
   onRepeatReview: (lessonId: string) => void;
+  onRateAnki?: (lessonId: string, rating: AnkiRating) => void;
   onEnrollReview: (lessonId: string) => void;
   onToggleNote: (lessonId: string) => void;
   onCloseNote: () => void;
@@ -56,6 +65,7 @@ export function LessonCard({
   note,
   isNoteOpen,
   totalStages,
+  isAnkiMode = false,
   today,
   onPlayTrack,
   onOpenPractice,
@@ -65,6 +75,7 @@ export function LessonCard({
   onToggleFavorite,
   onAdvanceReview,
   onRepeatReview,
+  onRateAnki,
   onEnrollReview,
   onToggleNote,
   onCloseNote,
@@ -127,7 +138,9 @@ export function LessonCard({
     }
 
     const daysLeft = diffDays(today, reviewRecord.nextReviewAt);
-    const roundLabel = `第 ${Math.min(reviewRecord.stage + 1, totalStages)}/${totalStages} 轮`;
+    const roundLabel = isAnkiMode
+      ? `Anki · 第 ${reviewRecord.stage + 1} 次`
+      : `第 ${Math.min(reviewRecord.stage + 1, totalStages)}/${totalStages} 轮`;
 
     if (daysLeft < 0) {
       return (
@@ -301,25 +314,32 @@ export function LessonCard({
           </div>
 
           <div className="flex items-center flex-wrap justify-end gap-1.5">
-            {isDueNow && (
-              <>
-                <button
-                  onClick={() => onRepeatReview(lesson.id)}
-                  title="有点生疏，回退一轮并安排明天再复习"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
-                  重听
-                </button>
-                <button
-                  onClick={() => onAdvanceReview(lesson.id)}
-                  title="完成本轮复习，按艾宾浩斯曲线安排下一轮"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition-colors cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  记住啦
-                </button>
-              </>
+            {isDueNow && reviewRecord && (
+              isAnkiMode && onRateAnki ? (
+                <AnkiRatingButtons
+                  reviewRecord={reviewRecord}
+                  onRate={(rating) => onRateAnki(lesson.id, rating)}
+                />
+              ) : (
+                <>
+                  <button
+                    onClick={() => onRepeatReview(lesson.id)}
+                    title="有点生疏，回退一轮并安排明天再复习"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
+                    重听
+                  </button>
+                  <button
+                    onClick={() => onAdvanceReview(lesson.id)}
+                    title="完成本轮复习，按艾宾浩斯曲线安排下一轮"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    记住啦
+                  </button>
+                </>
+              )
             )}
             {lesson.lessonPdf && (
               <button

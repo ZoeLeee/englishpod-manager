@@ -37,6 +37,7 @@ import { Sidebar } from "./components/Sidebar";
 import {
   addDays,
   advanceReviewRecord,
+  ANKI_RATING_LABELS,
   diffDays,
   getIntervals,
   getLocalDateStr,
@@ -44,6 +45,7 @@ import {
   normalizeCustomIntervals,
   normalizeReviewPreset,
   parseDateStr,
+  rateAnkiReviewRecord,
   repeatReviewRecord,
   rescheduleOverdueRecords,
   startReviewRecord,
@@ -59,6 +61,7 @@ import {
   shouldTriggerReminderAt,
 } from "./reminder";
 import type {
+  AnkiRating,
   AppSettings,
   DialogueTurnOverride,
   LessonItem,
@@ -347,6 +350,21 @@ export function App() {
       const days = diffDays(today, nextRec.nextReviewAt);
       notify(`#${id} 本轮复习完成，安排 ${days} 天后（${nextRec.nextReviewAt}）继续巩固`);
     }
+  };
+
+  const isAnkiMode = settings?.reviewPreset === "anki";
+
+  const rateAnkiReview = (id: string, rating: AnkiRating) => {
+    const current = progress.reviewRecords[id];
+    if (!current) return;
+    const nextRec = rateAnkiReviewRecord(current, rating, today);
+    const nextRecords = { ...progress.reviewRecords, [id]: nextRec };
+    saveProgress({ ...progress, reviewRecords: nextRecords });
+    const days = diffDays(today, nextRec.nextReviewAt);
+    const whenLabel = days === 1 ? "明天" : `${days} 天后`;
+    notify(
+      `#${id} 已标记「${ANKI_RATING_LABELS[rating]}」，安排 ${whenLabel}（${nextRec.nextReviewAt}）继续复习`
+    );
   };
 
   const repeatReview = (id: string) => {
@@ -1127,6 +1145,7 @@ export function App() {
                     note={progress.notes[lesson.id] ?? ""}
                     isNoteOpen={openNoteId === lesson.id}
                     totalStages={intervals.length}
+                    isAnkiMode={isAnkiMode}
                     today={today}
                     onPlayTrack={handlePlay}
                     onOpenPractice={(l, mode) =>
@@ -1138,6 +1157,7 @@ export function App() {
                     onToggleFavorite={toggleFavorite}
                     onAdvanceReview={advanceReview}
                     onRepeatReview={repeatReview}
+                    onRateAnki={rateAnkiReview}
                     onEnrollReview={enrollReview}
                     onToggleNote={(id) =>
                       setOpenNoteId((prev) => (prev === id ? null : id))
@@ -1168,11 +1188,13 @@ export function App() {
           initialMode={practiceTarget.mode}
           reviewRecord={progress.reviewRecords[practiceTarget.lesson.id]}
           practiceRecord={progress.practiceRecords?.[practiceTarget.lesson.id]}
+          isAnkiMode={isAnkiMode}
           today={today}
           onClose={() => setPracticeTarget(null)}
           onOpenPdf={handleOpenPdf}
           onAdvanceReview={advanceReview}
           onRepeatReview={repeatReview}
+          onRateAnki={rateAnkiReview}
           onRecordPractice={handleRecordPractice}
         />
       )}

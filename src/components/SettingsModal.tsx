@@ -273,6 +273,28 @@ export function SettingsModal({
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setReviewPreset("anki")}
+                className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                  reviewPreset === "anki"
+                    ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500"
+                    : "border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-medium text-slate-900">
+                    Anki 动态记忆模式（按掌握度排期）
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-700">
+                    推荐
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  复习时可选择「重来 / 困难 / 一般 / 简单」，按钮实时显示各自间隔天数并动态调整记忆系数（如 +1天 / +2天 / +4天 / +7天 起步递增）。
+                </div>
+              </button>
             </div>
           </div>
 

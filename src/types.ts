@@ -65,7 +65,9 @@ export interface ScanResult {
   stats: ScanStats;
 }
 
-export type ReviewPreset = "standard" | "relaxed" | "custom";
+export type ReviewPreset = "standard" | "relaxed" | "custom" | "anki";
+
+export type AnkiRating = "again" | "hard" | "good" | "easy";
 
 export interface AppSettings {
   rootDir: string;
@@ -82,6 +84,8 @@ export interface ReviewRecord {
   lastReviewedAt: string;
   nextReviewAt: string;
   graduated: boolean;
+  intervalDays?: number;
+  easeFactor?: number;
 }
 
 export interface DialogueTurnOverride {

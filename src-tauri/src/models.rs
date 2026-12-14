@@ -110,6 +110,7 @@ pub fn normalize_review_preset(raw: &str) -> String {
     match raw.trim() {
         "relaxed" => "relaxed".to_string(),
         "custom" => "custom".to_string(),
+        "anki" => "anki".to_string(),
         _ => default_review_preset(),
     }
 }
@@ -191,6 +192,10 @@ pub struct ReviewRecord {
     pub next_review_at: String,
     #[serde(default)]
     pub graduated: bool,
+    #[serde(default)]
+    pub interval_days: Option<u32>,
+    #[serde(default)]
+    pub ease_factor: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -271,6 +276,7 @@ mod tests {
         assert_eq!(normalize_custom_intervals(&[]), vec![1, 1, 2, 3, 8, 15]);
         assert_eq!(normalize_custom_intervals(&[0, 5, 5000]), vec![1, 5, 3650]);
         assert_eq!(normalize_review_preset("custom"), "custom");
+        assert_eq!(normalize_review_preset("anki"), "anki");
         assert_eq!(normalize_review_preset("unknown"), "standard");
     }
 }
