@@ -1,0 +1,5 @@
+{
+    "commitSage.provider.type": "deepseek",
+    "commitSage.commit.commitLanguage": "chinese",
+    "commitSage.commit.commitFormat": "semantic"
+}
